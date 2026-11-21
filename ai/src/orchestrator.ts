@@ -1,0 +1,256 @@
+import { analyzeDocuments, capabilityResponse, clarificationForMultiDocument } from './analysis/multi-document.js';
+import type { Config } from './config.js';
+import { buildSources } from './context/builder.js';
+import type { Embedder } from './embeddings/ollama-embedder.js';
+import { extractEntities } from './entities/extractor.js';
+import { evaluateEvidence } from './evidence/sufficiency.js';
+import { classifyIntent } from './intent/classifier.js';
+import { stripInvalidCitationMarkers } from './response/clean.js';
+import { generateAnswer, toSourceReferences } from './response/generator.js';
+import { validateGrounding } from './response/grounding.js';
+import { retrieve } from './retrieval/retriever.js';
+import { summarizeDocument } from './summarization/map-reduce.js';
+import type { DocumentStore } from './storage/database.js';
+import type { ChatResult, EmitEvent, HistoryMessage } from './types.js';
+import type { RetrievedChunk, VectorStore } from './vector/pinecone-client.js';
+import { buildUnderstanding, normalizeMessage, selectHistory } from './understanding/context.js';
+
+function findReferenceChunk(
+  store: DocumentStore,
+  documents: ReturnType<DocumentStore['listDocuments']>,
+  referenceText: string
+): RetrievedChunk | null {
+  const normalize = (text: string): string => text
+    .replace(/\[S\d+\]/g, '')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s-]/gu, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  const needle = normalize(referenceText);
+  if (needle.length < 10) return null;
+
+  for (const document of documents) {
+    if (document.status !== 'indexed') continue;
+    for (const chunk of store.getChunks(document.id)) {
+      if (!normalize(chunk.text).includes(needle)) continue;
+      return {
+        id: chunk.chunkId,
+        score: 1,
+        metadata: {
+          documentId: document.id,
+          documentName: document.name,
+          fileType: document.fileType,
+          chunkId: chunk.chunkId,
+          chunkIndex: chunk.chunkIndex,
+          pageNumber: chunk.pageNumber ?? -1,
+          checksum: document.checksum,
+          embeddingModel: chunk.embeddingModel,
+          excerpt: chunk.excerpt,
+          fullText: chunk.text
+        }
+      };
+    }
+  }
+  return null;
+}
+
+export type Orchestrator = {
+  run(input: {
+    message: string;
+    history: HistoryMessage[];
+    requestId: string;
+    emit: EmitEvent;
+    signal?: AbortSignal;
+    fetchImpl?: typeof fetch;
+  }): Promise<ChatResult>;
+};
+
+function abstain(
+  intent: ChatResult['intent'],
+  reason: NonNullable<ChatResult['reason']>,
+  message: string
+): ChatResult {
+  return {
+    answer: message,
+    intent,
+    abstained: true,
+    reason,
+    sources: [],
+    validation: { evidenceSufficient: false, grounded: false, conflictDetected: false }
+  };
+}
+
+export function createOrchestrator(
+  config: Config,
+  store: DocumentStore,
+  vectorStore: VectorStore,
+  embedder: Embedder
+): Orchestrator {
+  return {
+    async run({ message, history, requestId, emit, signal, fetchImpl = fetch }): Promise<ChatResult> {
+      emit({ type: 'start', requestId });
+
+      const normalized = normalizeMessage(message);
+      if (!normalized) {
+        return abstain('AMBIGUOUS', 'AMBIGUOUS', 'Please enter a question or request.');
+      }
+
+      const selectedHistory = selectHistory(history);
+      const documents = store.listDocuments();
+      const indexed = documents.filter((document) => document.status === 'indexed');
+      const entities = extractEntities(normalized, selectedHistory, documents);
+      const understanding = buildUnderstanding(normalized, selectedHistory, entities, indexed);
+      const classification = await classifyIntent(config, understanding, documents, fetchImpl);
+
+      emit({ type: 'status', stage: 'intent', message: classification.intent });
+
+      if (classification.intent === 'OUT_OF_SCOPE' || (classification.intent === 'GENERAL_CONVERSATION' && classification.factual)) {
+        const result = abstain(
+          'OUT_OF_SCOPE',
+          'OUT_OF_SCOPE',
+          'This request is outside my knowledgebase. I can only answer using the indexed documents.'
+        );
+        emit({ type: 'token', content: result.answer });
+        return result;
+      }
+
+      if (classification.intent === 'GENERAL_CONVERSATION') {
+        const answer = await capabilityResponse(config, emit, fetchImpl);
+        return {
+          answer,
+          intent: 'GENERAL_CONVERSATION',
+          abstained: false,
+          sources: [],
+          validation: { evidenceSufficient: false, grounded: false, conflictDetected: false }
+        };
+      }
+
+      if (classification.intent === 'AMBIGUOUS' || classification.needsClarification) {
+        const answer = 'Could you clarify what you would like to know or which document you mean?';
+        emit({ type: 'token', content: answer });
+        return abstain('AMBIGUOUS', 'AMBIGUOUS', answer);
+      }
+
+      if (indexed.length === 0) {
+        const result = abstain(
+          classification.intent,
+          'NO_DOCUMENTS',
+          'No documents have been indexed yet. Add documents and run ingestion first.'
+        );
+        emit({ type: 'token', content: result.answer });
+        return result;
+      }
+
+      if (classification.intent === 'DOCUMENT_SUMMARIZATION') {
+        const documentId = entities.documentIds[0]
+          ?? (indexed.length === 1 ? indexed[0].id : null);
+        if (!documentId) {
+          const answer = 'Which document should I summarize?';
+          emit({ type: 'token', content: answer });
+          return abstain('AMBIGUOUS', 'AMBIGUOUS', answer);
+        }
+        return summarizeDocument(config, store, vectorStore, documentId, emit, signal, fetchImpl);
+      }
+
+      if (classification.intent === 'MULTI_DOCUMENT_ANALYSIS') {
+        const analysisQuery = entities.referenceText
+          ? `${entities.referenceText} ${normalized}`
+          : normalized;
+        return analyzeDocuments(
+          config,
+          store,
+          vectorStore,
+          embedder,
+          analysisQuery,
+          entities.documentIds,
+          selectedHistory,
+          entities.referenceText,
+          emit,
+          signal,
+          fetchImpl
+        );
+      }
+
+      const retrievalQuery = entities.referenceText
+        ? `${entities.referenceText} ${normalized}`
+        : normalized;
+      const { aboveThreshold } = await retrieve(
+        config,
+        embedder,
+        vectorStore,
+        store,
+        retrievalQuery,
+        entities.documentIds
+      );
+      const referenceChunk = entities.referenceText
+        ? findReferenceChunk(store, documents, entities.referenceText)
+        : null;
+      const evidenceCandidates = referenceChunk && !aboveThreshold.some((candidate) => candidate.id === referenceChunk.id)
+        ? [referenceChunk, ...aboveThreshold]
+        : aboveThreshold;
+      const sufficiency = evaluateEvidence(retrievalQuery, evidenceCandidates, config.SIMILARITY_THRESHOLD);
+      emit({
+        type: 'status',
+        stage: 'evidence',
+        message: `Evidence ${sufficiency.sufficient ? 'accepted' : 'rejected'}: ${sufficiency.reason}`
+      });
+
+      if (!sufficiency.sufficient) {
+        const answer = 'The available documents do not contain enough information to answer this question reliably.';
+        emit({ type: 'token', content: answer });
+        return {
+          ...abstain(classification.intent, 'INSUFFICIENT_EVIDENCE', answer),
+          validation: {
+            evidenceSufficient: false,
+            grounded: false,
+            conflictDetected: false
+          }
+        };
+      }
+
+      const { sources, labelled } = buildSources(evidenceCandidates);
+      const generationQuestion = entities.referenceText
+        ? `Explain this previously discussed item using only the sources: ${entities.referenceText.replace(/\[S\d+\]/g, '').trim()}`
+        : normalized;
+      const answer = await generateAnswer(
+        config,
+        generationQuestion,
+        labelled,
+        entities.referenceText,
+        emit,
+        signal,
+        fetchImpl
+      );
+
+      const cleanedAnswer = stripInvalidCitationMarkers(answer);
+      if (/^\s*INSUFFICIENT EVIDENCE/i.test(cleanedAnswer)) {
+        return {
+          ...abstain(classification.intent, 'INSUFFICIENT_EVIDENCE', cleanedAnswer),
+          sources: toSourceReferences(labelled, sources)
+        };
+      }
+
+      const grounding = await validateGrounding(config, cleanedAnswer, sources, fetchImpl);
+      const references = toSourceReferences(labelled, sources);
+      emit({ type: 'sources', sources: references });
+
+      return {
+        answer: cleanedAnswer,
+        intent: classification.intent,
+        abstained: !grounding.grounded,
+        ...(grounding.grounded ? {} : { reason: 'FAILED_GROUNDING' as const }),
+        sources: references,
+        validation: {
+          evidenceSufficient: sufficiency.sufficient,
+          grounded: grounding.grounded,
+          conflictDetected: /conflict|contradict/i.test(cleanedAnswer)
+        }
+      };
+    }
+  };
+}
+
+export function multiDocumentClarification(): string {
+  return clarificationForMultiDocument();
+}

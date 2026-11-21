@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Knowledgebase AI</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="topbar">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true">K</span>
+          <div>
+            <h1>Knowledgebase AI</h1>
+            <p class="brand-subtitle">Answers grounded only in your indexed documents</p>
+          </div>
+        </div>
+        <div class="topbar-actions">
+          <div id="status" class="status status--checking" role="status">
+            <span class="status-dot" aria-hidden="true"></span>
+            <span id="status-text">Checking services…</span>
+          </div>
+          <span id="document-count" class="document-count" title="Indexed documents"></span>
+          <button id="new-chat" class="button button--ghost" type="button">New chat</button>
+        </div>
+      </header>
+
+      <div id="banner" class="banner" hidden role="alert">
+        <span id="banner-text"></span>
+        <button id="banner-retry" class="button button--link" type="button">Retry</button>
+      </div>
+
+      <main class="chat" aria-label="Chat">
+        <div id="messages" class="messages" role="log" aria-live="polite" aria-relevant="additions text">
+          <section id="empty-state" class="empty-state">
+            <div class="empty-icon" aria-hidden="true">✦</div>
+            <h2>Ask your knowledgebase</h2>
+            <p>I can only use information from the documents in <code>documents/</code>. If the answer is not there, I will say so.</p>
+            <div class="suggestions">
+              <button class="suggestion" type="button" data-suggestion="What are the eligibility requirements?">What are the eligibility requirements?</button>
+              <button class="suggestion" type="button" data-suggestion="Summarize the whole document">Summarize the whole document</button>
+              <button class="suggestion" type="button" data-suggestion="Compare the documents and identify conflicts">Compare the documents and identify conflicts</button>
+            </div>
+          </section>
+        </div>
+      </main>
+
+      <footer class="composer-wrap">
+        <form id="composer" class="composer" autocomplete="off">
+          <label class="sr-only" for="message-input">Message</label>
+          <textarea
+            id="message-input"
+            class="composer-input"
+            rows="1"
+            maxlength="8000"
+            placeholder="Ask a question about your documents…"
+            aria-label="Message"
+          ></textarea>
+          <button id="send-button" class="button button--primary" type="submit">
+            <span id="send-label">Send</span>
+          </button>
+          <button id="stop-button" class="button button--danger" type="button" hidden>Stop</button>
+        </form>
+        <p class="composer-hint">Enter to send · Shift+Enter for a new line · <span class="grounded-badge">Knowledgebase-only</span></p>
+      </footer>
+    </div>
+
+    <script src="/vendor/marked.umd.js"></script>
+    <script src="/vendor/purify.min.js"></script>
+    <script src="/app.js"></script>
+  </body>
+</html>
