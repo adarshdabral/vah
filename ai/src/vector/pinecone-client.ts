@@ -35,6 +35,7 @@ export type VectorStore = {
   query(vector: number[], topK: number, documentId?: string): Promise<RetrievedChunk[]>;
   existingIds(ids: string[]): Promise<Set<string>>;
   deleteDocument(documentId: string): Promise<void>;
+  deleteByFilter(filter: Record<string, unknown>): Promise<void>;
   dimension(): Promise<number>;
 };
 
@@ -139,6 +140,25 @@ export function createPineconeStore(config: Config): VectorStore {
         if (/HTTP status 404|Namespace not found/i.test(message)) return;
         throw error;
       }
+    },
+    async deleteByFilter(filter: Record<string, unknown>): Promise<void> {
+      const { index: vectorIndex } = await index();
+      const maxAttempts = 4;
+      let lastError: unknown;
+      for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+        try {
+          await vectorIndex.deleteMany({ filter: filter as any });
+          return;
+        } catch (error) {
+          lastError = error;
+          const message = error instanceof Error ? error.message : String(error);
+          if (/HTTP status 404|Namespace not found/i.test(message)) return;
+          if (attempt < maxAttempts) {
+            await new Promise((resolve) => setTimeout(resolve, 250 * attempt));
+          }
+        }
+      }
+      throw lastError instanceof Error ? lastError : new Error(String(lastError));
     },
     async dimension(): Promise<number> {
       return (await index()).dimension;

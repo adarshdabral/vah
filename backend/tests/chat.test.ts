@@ -114,4 +114,20 @@ describe('backend chat streaming proxy', () => {
     expect(response.body.error.code).toBe('VALIDATION_ERROR');
     store.close();
   });
+
+  it('accepts null/empty optional fields to avoid "Invalid chat request" regressions', async () => {
+    const { app, store } = build();
+    vi.stubGlobal('fetch', vi.fn(async () => ({
+      ok: true,
+      body: ndjsonStream([JSON.stringify({ type: 'complete', data: { answer: 'ok', intent: 'QUESTION_ANSWERING', abstained: false, sources: [], validation: { evidenceSufficient: true, grounded: true, conflictDetected: false } } })])
+    } as Response)));
+
+    const response = await request(app)
+      .post('/api/chat')
+      .send({ message: 'How is revenue trending over time?', conversationId: null, history: [] });
+
+    expect(response.status).toBe(200);
+    expect(response.text).toContain('"type":"complete"');
+    store.close();
+  });
 });

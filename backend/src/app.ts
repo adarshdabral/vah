@@ -8,6 +8,7 @@ import { logger } from './middleware/logger.js';
 import { requestId } from './middleware/request-id.js';
 import { createChatRouter } from './routes/chat.js';
 import { createConversationsRouter } from './routes/conversations.js';
+import { createDatasetsRouter } from './routes/datasets.js';
 import { createDocumentsRouter } from './routes/documents.js';
 import { createHealthRouter } from './routes/health.js';
 import { ConversationStore } from './storage/conversations.js';
@@ -30,8 +31,9 @@ export function createApp(options: AppOptions = {}): Express {
   app.use(express.json({ limit: '2mb' }));
 
   const checkAiEngine = options.checkAiEngine ?? (() => checkAiEngineClient(config));
-  app.use('/health', createHealthRouter(checkAiEngine));
+  app.use('/health', createHealthRouter(checkAiEngine, config));
   app.use('/api/chat', createChatRouter(config, store));
+  app.use('/api/datasets', createDatasetsRouter(config, store));
   app.use('/api/documents', createDocumentsRouter(config));
   app.use('/api/conversations', createConversationsRouter(store));
 

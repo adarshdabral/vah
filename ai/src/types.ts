@@ -43,11 +43,19 @@ export type ChatResult = {
     grounded: boolean;
     conflictDetected: boolean;
   };
+  diagnostics?: {
+    route?: string;
+    tools?: string[];
+    retrieval?: { candidates: number; aboveThreshold: number; index?: string; namespace?: string; embeddingModel?: string };
+    analytics?: { handled: boolean; intent?: string };
+    models?: { chat?: string; embedding?: string };
+    errors?: string[];
+  };
 };
 
 export type ChatEvent =
   | { type: 'start'; requestId: string }
-  | { type: 'status'; stage: string; message: string }
+  | { type: 'status'; stage: string; message: string; details?: unknown }
   | { type: 'token'; content: string }
   | { type: 'sources'; sources: SourceReference[] }
   | { type: 'complete'; data: ChatResult }

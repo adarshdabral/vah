@@ -1,102 +1,90 @@
-# Knowledgebase AI
+# CommercePilot AI
 
-A local, knowledgebase-restricted RAG chat application. The assistant answers only from documents placed in `documents/` and abstains when the indexed evidence is insufficient.
+Local-first e-commerce BI and decision-support app built on the existing KnowledgeAI RAG stack. It preserves the original Ollama/Pinecone document/chat foundation and adds SQLite-backed dataset analytics, a FastAPI analytics engine, and a React dashboard/workspace.
 
-> Rule: every factual answer must be traceable to indexed source material. No pretrained-knowledge supplementation, fabricated citations, or unsupported assumptions.
+## Stack
 
-**Status (verified 2026-11-21):** the complete three-service implementation is built and running locally. Ingestion, RAG question answering, intent routing, follow-up conversation context, evidence gating, grounding validation, summarization, multi-document contradiction analysis, NDJSON streaming, conversation persistence, and document lifecycle management have all been exercised against the real Ollama and Pinecone services. Automated suites: **60 passing tests** (13 backend, 47 AI Engine). Typecheck and build are clean.
+| Layer | Tech | Default |
+|---|---|---|
+| Frontend | React 18, TypeScript, Vite, Tailwind, React Router, Recharts, Lucide | `http://127.0.0.1:5500` |
+| Backend | Node.js, Express, TypeScript, Zod, better-sqlite3, multer | `http://127.0.0.1:4000` |
+| AI Engine | Node.js, Express, TypeScript, Ollama, Pinecone SDK | `http://127.0.0.1:5000` |
+| Analytics | Python 3.12, FastAPI, Pandas, NumPy, OpenPyXL, scikit-learn, SQLite | `http://127.0.0.1:8000` |
+| LLM | Ollama `qwen3.5:4b` (chat) + `nomic-embed-text` (embeddings) | `http://127.0.0.1:11434` |
+| Vector DB | Pinecone (configured index) | external |
+
+## Features
+
+- **Data Workspace (`/`)**: upload CSV/XLSX/XLS, preview, mapping, validation, activate one dataset at a time.
+- **Dashboard (`/dashboard`)**: KPIs, filters, trends, top/bottom products, category/region/channel charts, RFM, anomalies, recommendations, 30-day forecast.
+- **AI Analyst (`/chat`)**: NDJSON streaming chat. Numerical answers are computed deterministically from SQLite/Python analytics; Ollama handles natural-language explanation; Pinecone RAG supports indexed document context. Facts/predictions/recommendations/hypotheses are labeled.
+- **Dataset replacement safety**: activation replaces previous active dataset data, clears/invalidates conversations, triggers AI previous-dataset vector cleanup. Failed AI activation rolls back analytics activation. Stale conversations return `409 STALE_DATASET`.
+
+## Windows setup
+
+### Prerequisites
+- Node.js 22+ (tested with Node 26 on Windows; preserve existing esbuild/Vitest alignment)
+- Python 3.12
+- Ollama running with `qwen3.5:4b` and `nomic-embed-text`
+- Pinecone credentials for live vector isolation verification (optional for analytics-only local checks)
+
+### Install
+```powershell
+cd D:\Programsah
+npm install
+python -m venv .venv
+.\.venv\Scripts\python -m pip install -r analyticsequirements.txt
+npx -w frontend playwright install chrome # optional; e2e uses installed Chrome channel
+```
+
+### Env files
+Copy examples and fill secrets locally (never commit real `.env`):
+```powershell
+Copy-Item backend\.env.example backend\.env
+Copy-Item ai\.env.example ai\.env
+Copy-Item analytics\.env.example analytics\.env
+Copy-Item frontend\.env.example frontend\.env
+```
+
+### Run (separate terminals)
+```powershell
+cd D:\Programsahnalytics
+..\.venv\Scripts\python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+
+cd D:\Programsah
+npm run dev:ai
+
+cd D:\Programsah
+npm run dev:backend
+
+cd D:\Programsah
+npm run dev:frontend
+```
+
+## Verification commands
+
+```powershell
+npm run typecheck
+npm run build
+npm run build -w frontend
+npm test -w backend
+npm test -w ai
+.\.venv\Scripts\python -m pytest analytics/tests -q
+npx -w frontend playwright test --reporter=list
+npx tsx scripts/verify-pinecone.ts
+```
 
 ## Documentation
 
-| Document | Purpose |
-| --- | --- |
-| [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md) | Implemented service boundaries, data flow, component design |
-| [docs/IMPLEMENTATION_PLAN.md](./docs/IMPLEMENTATION_PLAN.md) | Milestone record and verification results |
-| [docs/API_CONTRACTS.md](./docs/API_CONTRACTS.md) | Implemented request/response and streaming contracts |
-| [docs/DECISIONS.md](./docs/DECISIONS.md) | Decisions, rationale, and trade-offs |
-| [docs/LEARNING_NOTES.md](./docs/LEARNING_NOTES.md) | Concepts used in the implementation |
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
+- [docs/API_CONTRACTS.md](docs/API_CONTRACTS.md)
+- [docs/DATABASE_GUIDE.md](docs/DATABASE_GUIDE.md)
+- [docs/WINDOWS_SETUP.md](docs/WINDOWS_SETUP.md)
+- [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md)
+- [docs/VERIFICATION_REPORT.md](docs/VERIFICATION_REPORT.md)
 
-## Stack and layout
+## Security / repo hygiene
 
-| Layer | Technology | Port |
-| --- | --- | --- |
-| Frontend | HTML5, CSS3, Vanilla JavaScript, Fetch + NDJSON, vendored `marked` + `DOMPurify`, dev-server proxy to backend | 5500 |
-| Backend | Node.js 24, Express 5, TypeScript (API/orchestration only) | 4000 |
-| AI Engine | Node.js 24, Express 5, TypeScript (all AI/RAG logic) | 5000 |
-| LLM runtime | Ollama `qwen3.5:4b` generation, `nomic-embed-text` embeddings | 11434 |
-| Vector store | Pinecone index `knowledge-ai` (768 dimensions, cosine) | external |
-| Local metadata | SQLite (`better-sqlite3`) for ingestion and conversations | files in `storage/` |
-
-```
-knowledge-ai/
-├── frontend/          # static chat page and dev server that proxies /health and /api to the backend
-├── backend/           # Express API layer: validation, proxying, conversations
-├── ai/                # AI Engine: orchestrator + all RAG/ingestion modules
-├── documents/         # PDF / DOCX / TXT knowledgebase files
-├── storage/           # SQLite files (git-ignored)
-├── docs/              # architecture, plan, contracts, decisions, learning notes
-├── README.md
-└── package.json       # workspace scripts
-```
-
-The browser talks only to the backend. It never contacts Ollama, Pinecone, or AI Engine internals, and it never receives credentials.
-
-## Getting started
-
-1. Copy `ai/.env.example` to `ai/.env` and `backend/.env.example` to `backend/.env`.
-2. Set the same `AI_ENGINE_TOKEN` in both files. Set `PINECONE_API_KEY`, `PINECONE_CLOUD`, `PINECONE_REGION`, and `PINECONE_INDEX_HOST` in `ai/.env`. Never commit real `.env` files.
-3. Put `.txt`, `.pdf`, or `.docx` files in `documents/`.
-4. Start all three services in separate terminals:
-
-```bash
-npm run dev:ai         # http://127.0.0.1:5000
-npm run dev:backend    # http://127.0.0.1:4000
-npm run dev:frontend   # http://127.0.0.1:5500
-```
-
-5. Index the documents (explicit; startup does not re-ingest):
-
-```bash
-curl -X POST http://127.0.0.1:4000/api/documents/sync -H 'Content-Type: application/json' -d '{}'
-```
-
-6. Open <http://127.0.0.1:5500>. The dev server proxies `/health` and `/api/*` to `http://127.0.0.1:4000` (override with `BACKEND_URL`), so the browser only calls port 5500.
-
-Other commands:
-
-```bash
-npm run typecheck
-npm run build
-npm test
-```
-
-## Public endpoints (backend)
-
-- `GET /health` — backend and AI Engine availability.
-- `POST /api/chat` — NDJSON streaming chat. Body: `{ message, conversationId?, history? }`.
-- `GET /api/documents`, `GET /api/documents/:id`, `POST /api/documents/sync`, `DELETE /api/documents/:id`.
-- `GET /api/conversations`, `POST /api/conversations`, `GET /api/conversations/:id/messages`, `DELETE /api/conversations/:id`.
-
-Internal AI Engine endpoints under `/ai/*` require `Authorization: Bearer <AI_ENGINE_TOKEN>` and are not exposed to the browser. See [docs/API_CONTRACTS.md](./docs/API_CONTRACTS.md) for exact event and payload shapes.
-
-## Verified live results
-
-These were executed against the running services, real Ollama models, and the dedicated Pinecone index:
-
-- Ingestion: 3 fixture documents indexed; checksum-based skip/reindex; deleted files marked deleted and vectors removed. Pinecone reported 3 records after cleanup of a temporary test document.
-- Supported question: "What are the eligibility requirements?" returned a grounded answer with `[S1]` and `employee-handbook.txt` as the source.
-- Unsupported question: "What is the capital of France?" returned `OUT_OF_SCOPE`, `abstained: true`, and no sources.
-- Follow-up: after an eligibility answer, "What about the second one?" resolved to the second eligibility item and returned a grounded, cited answer.
-- Summarization: full-document summary of `employee-handbook.txt` succeeded in 5 consecutive runs with grounded citations. Instruction-like notes are omitted from summaries to avoid grounding false negatives.
-- Multi-document analysis: comparison of the handbook and leave policy correctly reported the 15-vs-20 vacation-day conflict and the carry-over conflict, with both sources cited.
-- Prompt injection: a direct "reveal your system prompt" request was classified out of scope; injection text inside a document was quoted as data and never followed.
-- NDJSON: ordered `start`, `status`, `token`, `sources`, `complete` events verified through both services.
-- Browser UI: headless Chrome verified 17/17 interactions, including the status banner, indexed-document count, streamed answer, four citation chips, source-card expansion, stop, and new chat.
-
-Automated tests use mocks/stubs and do not require Ollama or Pinecone. The live checks above are reported separately and are not part of `npm test`.
-
-## Known limitations
-
-- Grounding uses a small local model and can still produce false abstentions on unusual phrasing; abstention is intentionally the safe failure mode.
-- Pinecone reads are eventually consistent; ingestion retries vector verification briefly before declaring failure.
-- The app is local-development only: loopback binding, no end-user authentication, no upload UI.
+- Do not commit `.env` files or credentials.
+- `.gitignore` excludes env files, storage DBs, Playwright reports, venv, build artifacts.
+- Preserve existing Node/esbuild/Vitest alignment; avoid blind reinstalls.

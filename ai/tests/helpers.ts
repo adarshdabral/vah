@@ -46,11 +46,11 @@ export function fakeEmbedder(dimensions = 768): Embedder {
 }
 
 export function fakeVectorStore(): VectorStore {
-  const stored = new Map<string, { values: number[]; metadata: unknown }>();
+  const stored = new Map<string, { values: number[]; metadata: Record<string, unknown> }>();
   return {
     async ensureReady() {},
     async upsert(records) {
-      for (const record of records) stored.set(record.id, { values: record.values, metadata: record.metadata });
+      for (const record of records) stored.set(record.id, { values: record.values, metadata: record.metadata as Record<string, unknown> });
     },
     async query(): Promise<[]> {
       return [];
@@ -61,6 +61,13 @@ export function fakeVectorStore(): VectorStore {
     async deleteDocument(documentId: string): Promise<void> {
       for (const id of [...stored.keys()]) {
         if (id.startsWith(`${documentId}:`)) stored.delete(id);
+      }
+    },
+    async deleteByFilter(filter: Record<string, unknown>): Promise<void> {
+      const datasetId = (filter as any)?.datasetId?.['$eq'];
+      if (typeof datasetId !== 'string') return;
+      for (const [id, rec] of [...stored.entries()]) {
+        if (rec.metadata?.datasetId === datasetId) stored.delete(id);
       }
     },
     async dimension(): Promise<number> {

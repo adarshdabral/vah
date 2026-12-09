@@ -10,9 +10,10 @@ const historySchema = z.object({
 });
 
 const chatSchema = z.object({
-  message: z.string().min(1).max(8000),
+  message: z.string().trim().min(1).max(8000),
   history: z.array(historySchema).max(40).default([]),
-  requestId: z.string().regex(/^[A-Za-z0-9._-]{1,128}$/).optional()
+  requestId: z.preprocess((v) => (v === null || v === '' ? undefined : v), z.string().regex(/^[A-Za-z0-9._-]{1,128}$/).optional()),
+  datasetContext: z.unknown().optional()
 });
 
 export function createChatRouter(runtime: Runtime) {
@@ -21,7 +22,12 @@ export function createChatRouter(runtime: Runtime) {
   router.post('/', async (req: Request, res: Response) => {
     const parsed = chatSchema.safeParse(req.body);
     if (!parsed.success) {
-      throw new AppError(400, 'VALIDATION_ERROR', 'Invalid chat request', parsed.error.issues);
+      const issues = parsed.error.issues.map((issue) => ({
+        path: issue.path.join('.'),
+        message: issue.message,
+        code: issue.code
+      }));
+      throw new AppError(400, 'VALIDATION_ERROR', `Invalid chat request: ${issues.map(i => i.path || i.message).join(', ')}`, issues);
     }
 
     res.status(200);
@@ -47,7 +53,8 @@ export function createChatRouter(runtime: Runtime) {
         history: parsed.data.history,
         requestId: parsed.data.requestId ?? req.requestId,
         emit,
-        signal: controller.signal
+        signal: controller.signal,
+        datasetContext: parsed.data.datasetContext
       });
       emit({ type: 'complete', data: result });
     } catch (error) {

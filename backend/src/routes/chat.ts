@@ -1,5 +1,6 @@
 import { Router, type Request, type Response } from 'express';
 import { z } from 'zod';
+import { requestAnalyticsJson } from '../clients/analytics-engine.js';
 import { streamChat } from '../clients/ai-engine.js';
 import type { Config } from '../config.js';
 import { AppError } from '../errors.js';
@@ -11,8 +12,11 @@ const historySchema = z.object({
 });
 
 const chatSchema = z.object({
-  message: z.string().min(1).max(8000),
-  conversationId: z.string().regex(/^[A-Za-z0-9._-]{1,128}$/).optional(),
+  message: z.string().trim().min(1).max(8000),
+  conversationId: z.preprocess(
+    (v) => (v === null || v === '' ? undefined : v),
+    z.string().regex(/^[A-Za-z0-9._-]{1,128}$/).optional()
+  ),
   history: z.array(historySchema).max(40).optional()
 });
 
@@ -24,10 +28,45 @@ export function createChatRouter(config: Config, store: ConversationStore) {
   router.post('/', async (req: Request, res: Response) => {
     const parsed = chatSchema.safeParse(req.body);
     if (!parsed.success) {
-      throw new AppError(400, 'VALIDATION_ERROR', 'Invalid chat request', parsed.error.issues);
+      const issues = parsed.error.issues.map((issue) => ({
+        path: issue.path.join('.'),
+        message: issue.message,
+        code: issue.code
+      }));
+      throw new AppError(400, 'VALIDATION_ERROR', `Invalid chat request: ${issues.map(i => i.path || i.message).join(', ')}`, issues);
     }
 
-    const session = store.ensureSession(parsed.data.conversationId);
+    let datasetContext: unknown = null;
+    let activeDatasetId: string | null = null;
+    try {
+      const active = await requestAnalyticsJson<any>(config, req.requestId, '/analytics/datasets/active');
+      activeDatasetId = active?.dataset?.id ?? null;
+      if (activeDatasetId) {
+        const historyForQuery = (parsed.data.history ?? (parsed.data.conversationId ? store.getMessages(parsed.data.conversationId) : []))
+          .map((m: any) => ({ role: m.role, content: m.content }));
+        const [ctx, analyticsResult] = await Promise.all([
+          requestAnalyticsJson<any>(config, req.requestId, `/analytics/chat/context?dataset_id=${encodeURIComponent(activeDatasetId)}&q=${encodeURIComponent(parsed.data.message)}`).catch(() => null),
+          requestAnalyticsJson<any>(config, req.requestId, '/analytics/chat/query', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ question: parsed.data.message, dataset_id: activeDatasetId, history: historyForQuery })
+          }).catch(() => null)
+        ]);
+        datasetContext = { ...(ctx && typeof ctx === 'object' ? ctx : {}), analyticsResult, activeDatasetId };
+      }
+    } catch {
+      datasetContext = null;
+    }
+
+    const existing = parsed.data.conversationId ? store.getSession(parsed.data.conversationId) : undefined;
+    if (existing && activeDatasetId && existing.datasetId !== activeDatasetId) {
+      throw new AppError(409, 'STALE_DATASET', 'This conversation belongs to a previous dataset. Start a new chat for the active dataset.', {
+        activeDatasetId,
+        conversationDatasetId: existing.datasetId
+      });
+    }
+
+    const session = store.ensureSession(parsed.data.conversationId, activeDatasetId);
     const history = store.getMessages(session.id).map((message) => ({
       role: message.role,
       content: message.content
@@ -55,7 +94,8 @@ export function createChatRouter(config: Config, store: ConversationStore) {
       const upstream = await streamChat(config, req.requestId, {
         message: parsed.data.message,
         history: parsed.data.history ?? history,
-        requestId: req.requestId
+        requestId: req.requestId,
+        datasetContext
       }, controller.signal);
 
       if (!upstream.ok || !upstream.body) {

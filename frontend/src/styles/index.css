@@ -1,0 +1,57 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: light;
+  --bg: #FAFAF8;
+  --bg-soft: #FFFFFF;
+  --text: #202127;
+  --muted: #737785;
+  --accent: #819CE8;
+  --accent-soft: #B8CDF7;
+  --accent-icy: #E5EEFF;
+  --accent-glow: #EDE7FA;
+  --border: #E7E9F0;
+  --hover: #F0F4FF;
+  --shadow: 0 8px 32px rgba(32, 33, 39, 0.035);
+  --radius: 20px;
+  --gradient-hero: linear-gradient(125deg, #FAFAF8 15%, #F1F5FF 55%, #E4ECFF 85%, #EDE7FA 100%);
+  --gradient-glow: radial-gradient(ellipse at 80% 10%, rgba(184,205,247,0.45), transparent 55%);
+}
+
+html, body, #root { min-height: 100%; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+* { box-sizing: border-box; }
+
+@layer base {
+  h1, h2, h3, h4 { letter-spacing: -0.02em; }
+}
+
+@layer components {
+  .cp-card { @apply bg-white border border-[color:var(--border)] rounded-[20px]; box-shadow: var(--shadow); }
+  .cp-card-soft { @apply border border-[color:var(--border)] rounded-[20px]; background: rgba(240,244,255,0.5); }
+  .cp-btn { @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-medium transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2; --tw-ring-color: rgba(129,156,232,0.35); }
+  .cp-btn-primary { @apply cp-btn bg-[color:var(--text)] text-white hover:bg-[#2d2f36] active:bg-[#17181d]; box-shadow: 0 4px 16px rgba(32,33,39,0.08); }
+  .cp-btn-accent { @apply cp-btn bg-[color:var(--accent)] text-white hover:bg-[#7390e0] active:bg-[#6884d6]; box-shadow: 0 4px 16px rgba(129,156,232,0.25); }
+  .cp-btn-secondary { @apply cp-btn bg-white border border-[color:var(--border)] text-[color:var(--text)] hover:bg-[color:var(--hover)]; }
+  .cp-input { @apply w-full rounded-xl border border-[color:var(--border)] bg-white px-3.5 py-2.5 text-sm text-[color:var(--text)] outline-none transition placeholder:text-[color:var(--muted)] focus:ring-2 focus:border-[color:var(--accent-soft)]; --tw-ring-color: rgba(129,156,232,0.2); }
+  .cp-label { @apply text-sm font-medium text-[color:var(--text)]; }
+  .cp-muted { color: var(--muted); }
+  .cp-eyebrow { @apply inline-flex items-center gap-2 rounded-full bg-[color:var(--accent-icy)] px-3 py-1 text-xs font-medium text-[#5f74b8]; }
+  .cp-hero { background: var(--gradient-hero); position: relative; overflow: hidden; }
+  .cp-hero::after { content: ''; position: absolute; inset: 0; background: var(--gradient-glow); pointer-events: none; }
+  .cp-editorial { font-family: "Instrument Serif", Georgia, serif; font-style: italic; font-weight: 400; letter-spacing: -0.01em; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}

@@ -31,6 +31,7 @@ const envSchema = z.object({
   OLLAMA_CHAT_MODEL: z.string().min(1).default('qwen3.5:4b'),
   OLLAMA_EMBEDDING_MODEL: z.string().min(1).default('nomic-embed-text'),
   OLLAMA_REQUEST_TIMEOUT_MS: z.coerce.number().int().positive().default(120000),
+  ANALYTICS_ENGINE_URL: urlString.default('http://127.0.0.1:8000'),
   PINECONE_API_KEY: z.string().default(''),
   PINECONE_INDEX_NAME: z.string().min(1).default('knowledge-ai'),
   PINECONE_INDEX_HOST: z.string().default(''),

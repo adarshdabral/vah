@@ -9,6 +9,8 @@ export function makeConfig(overrides: Partial<Config> = {}): Config {
     AI_ENGINE_URL: 'http://127.0.0.1:5000',
     AI_ENGINE_TOKEN: 'test-token',
     AI_REQUEST_TIMEOUT_MS: 30000,
+    ANALYTICS_ENGINE_URL: 'http://127.0.0.1:8000',
+    ANALYTICS_REQUEST_TIMEOUT_MS: 30000,
     STORAGE_DB_PATH: ':memory:',
     ...overrides
   };

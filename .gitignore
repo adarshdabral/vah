@@ -1,15 +1,37 @@
-node_modules/
-dist/
-*.tsbuildinfo
-coverage/
-*.log
-.DS_Store
-
-# local secrets: examples are committed, real env files are not
+﻿# Root ignores
 .env
 .env.*
 !.env.example
+!*/.env.example
+
+# Dependencies and build output
+node_modules/
+dist/
+
+# Logs and coverage
+*.log
+coverage/
 
 # SQLite data files; keep the directory itself in git
 storage/*
 !storage/.gitkeep
+
+# Python / analytics
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+analytics/.venv/
+analytics/analytics.db
+analytics/data/analytics.db
+
+# Frontend build artifacts
+frontend/dist/
+frontend/.vite/
+
+# Playwright
+frontend/test-results/
+frontend/playwright-report/
+frontend/blob-report/
+playwright/.cache/
+.tmp/

@@ -1,0 +1,2 @@
+order_id,order_date,customer_id,customer_name,product_name,category,quantity,unit_price,revenue,region
+X-1,2026-04-01,CX-1,Xena,Thing X,NewCat,1,999,999,East

@@ -1,0 +1,7 @@
+order_id,order_date,customer_id,customer_name,product_id,product_name,category,quantity,unit_price,revenue,region,channel
+O-1001,2026-01-05,C-001,Alice, P-01,Widget A,Gadgets,2,50,100,North,Online
+O-1002,2026-01-15,C-002,Bob,P-02,Widget B,Gadgets,1,150,150,South,Retail
+O-1003,2026-02-10,C-001,Alice,P-01,Widget A,Gadgets,3,50,150,North,Online
+O-1004,2026-02-20,C-003,Cara,P-03,Gizmo C,Accessories,5,20,100,West,Online
+O-1005,2026-03-05,C-002,Bob,P-02,Widget B,Gadgets,2,150,300,South,Retail
+O-1006,2026-03-18,C-004,Dan,P-01,Widget A,Gadgets,1,50,50,North,Online

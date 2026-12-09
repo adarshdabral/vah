@@ -7,6 +7,7 @@ import { requireInternalToken } from './middleware/internal-auth.js';
 import { logger } from './middleware/logger.js';
 import { requestId } from './middleware/request-id.js';
 import { createChatRouter } from './routes/chat.js';
+import { createDatasetsRouter } from './routes/datasets.js';
 import { createDocumentsRouter } from './routes/documents.js';
 import { createHealthRouter } from './routes/health.js';
 import { createRuntime, type Runtime } from './runtime.js';
@@ -32,6 +33,7 @@ export function createApp(options: AppOptions): Express {
   const internal = express.Router();
   internal.use(requireInternalToken(runtime.config));
   internal.use('/chat', createChatRouter(runtime));
+  internal.use('/datasets', createDatasetsRouter(runtime));
   internal.use('/documents', createDocumentsRouter(runtime));
   app.use('/ai', internal);
 

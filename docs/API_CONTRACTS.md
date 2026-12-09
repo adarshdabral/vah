@@ -29,7 +29,22 @@ Timeouts: backend → AI Engine request timeout is `AI_REQUEST_TIMEOUT_MS` (defa
 
 ## 2. Backend public API
 
-Base: `http://127.0.0.1:4000`. CORS allows only `http://127.0.0.1:5500` by default. In local development the frontend server proxies `/health` and `/api/*` from port 5500 to this base, so the browser only calls its own origin. `BACKEND_URL` can override the proxy target. NDJSON streaming responses are forwarded without buffering.
+Base: `http://127.0.0.1:4000`. CORS allows `FRONTEND_ORIGIN` (default `http://127.0.0.1:5500`). Frontend proxies `/health` and `/api/*` in dev. NDJSON chat responses are forwarded without buffering.
+
+### CommercePilot dataset endpoints
+
+- `GET /api/datasets/active` -> `{ data: { dataset } }`
+- `GET /api/datasets` -> list datasets
+- `POST /api/datasets/preview` multipart `file`, optional `mapping` JSON string -> preview/profile/quality/inferred mapping
+- `POST /api/datasets/upload` multipart `file`, optional `mapping`, optional `activate=true|false` -> ingest + optional activation
+- `POST /api/datasets/:id/activate` -> activate existing dataset
+- `GET /api/datasets/dashboard?date_from&date_to&region&category&channel` -> KPIs, charts, tables, RFM, anomalies, recommendations
+- `GET /api/datasets/forecast?horizon=30` -> forecast payload
+- `GET /api/datasets/:id/chat-context?q=...` -> analytics context for AI
+
+### Chat
+
+`POST /api/chat` body: `{ message, conversationId?, history? }`. `conversationId` may be omitted/null/empty. Returns NDJSON events: `start`, `status`, `token`, `sources`, `complete`, `error`. `409 STALE_DATASET` is returned when conversation belongs to previous dataset and active dataset has changed.
 
 ### `GET /health`
 

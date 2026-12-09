@@ -145,3 +145,11 @@ Both streaming routes listen on `res.on('close')` (not `req.on('close')`) so cli
 - End-user authentication, upload UI, dashboards, web browsing.
 - Multiple embedding models/indexes, hybrid search, rerankers, knowledge graphs.
 - Deployment beyond local development.
+
+
+## CommercePilot additions
+
+- Backend dataset routes orchestrate analytics activation, AI dataset vector cleanup hook, finalize/rollback, and conversation invalidation.
+- Analytics engine (nalytics/, FastAPI, SQLite) owns ingestion, mapping, quality/profile, KPI/dashboard, RFM/anomalies/recommendations, 30-day forecast, chat context.
+- AI orchestrator uses deterministic analytics context for numeric business questions and keeps RAG/NDJSON streaming for document-grounded answers.
+- Frontend is React/Vite/Tailwind with Data Workspace, Dashboard, AI Analyst pages and lavender+coral design system.
