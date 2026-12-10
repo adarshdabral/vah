@@ -2,6 +2,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import * as XLSX from 'xlsx';
 import { cleanText } from '../src/parsing/clean.js';
 import { isSupportedFile, parseDocument, supportedExtensions } from '../src/parsing/index.js';
 import { parseTxt } from '../src/parsing/txt.js';
@@ -20,8 +21,9 @@ describe('text extraction and cleaning', () => {
   });
 
   it('advertises only the supported extensions', () => {
-    expect(supportedExtensions).toEqual(['.pdf', '.docx', '.txt']);
+    expect(supportedExtensions).toEqual(['.pdf', '.docx', '.txt', '.xlsx']);
     expect(isSupportedFile('MANUAL.TXT')).toBe(true);
+    expect(isSupportedFile('report.XLSX')).toBe(true);
     expect(isSupportedFile('notes.md')).toBe(false);
   });
 
@@ -37,6 +39,25 @@ describe('text extraction and cleaning', () => {
 
     const routed = await parseDocument(path, '.txt');
     expect(routed[0].text).toBe(pages[0].text);
+  });
+
+  it('parses an xlsx workbook into sheet pages', async () => {
+    tempDir = await mkdtemp(join(tmpdir(), 'ka-parse-'));
+    const path = join(tempDir, 'data.xlsx');
+    const workbook = XLSX.utils.book_new();
+    const sheet = XLSX.utils.aoa_to_sheet([
+      ['Name', 'Role'],
+      ['Adarsh', 'Engineer']
+    ]);
+    XLSX.utils.book_append_sheet(workbook, sheet, 'People');
+    await writeFile(path, XLSX.write(workbook, { type: 'buffer', bookType: 'xlsx' }));
+
+    const pages = await parseDocument(path, '.xlsx');
+    expect(pages.length).toBeGreaterThanOrEqual(2);
+    expect(pages[0].text).toContain('Sheet: People');
+    expect(pages[0].text).toContain('Summary');
+    expect(pages[0].text).toContain('Total data rows: 1');
+    expect(pages.some((page) => page.text.includes('Adarsh') && page.text.includes('Engineer'))).toBe(true);
   });
 
   it('rejects unsupported file types', async () => {

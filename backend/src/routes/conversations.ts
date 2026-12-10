@@ -24,6 +24,15 @@ export function createConversationsRouter(store: ConversationStore) {
     res.json(success(req.requestId, { messages: store.getMessages(id) }));
   });
 
+  router.patch('/:id', (req: Request, res: Response) => {
+    const id = String(req.params.id);
+    const title = typeof req.body?.title === 'string' ? req.body.title : '';
+    if (!title.trim()) throw new AppError(400, 'VALIDATION_ERROR', 'Title is required');
+    const session = store.renameSession(id, title);
+    if (!session) throw new AppError(404, 'NOT_FOUND', 'Conversation not found');
+    res.json(success(req.requestId, { conversation: session }));
+  });
+
   router.delete('/:id', (req: Request, res: Response) => {
     const id = String(req.params.id);
     store.deleteSession(id);

@@ -7,6 +7,12 @@ export type ChatMessage = {
   content: string;
 };
 
+export type GenerationOptions = {
+  temperature?: number;
+  topP?: number;
+  numPredict?: number;
+};
+
 type OllamaChatResponse = {
   message?: { content?: string };
   error?: string;
@@ -69,7 +75,8 @@ export async function completeJson<T>(
 export async function completeText(
   config: Config,
   messages: ChatMessage[],
-  fetchImpl: typeof fetch = fetch
+  fetchImpl: typeof fetch = fetch,
+  options: GenerationOptions = {}
 ): Promise<string> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), config.OLLAMA_REQUEST_TIMEOUT_MS);
@@ -83,7 +90,11 @@ export async function completeText(
         messages,
         stream: false,
         think: false,
-        options: { temperature: 0.2, num_predict: 2048 }
+        options: {
+          temperature: options.temperature ?? 0.2,
+          top_p: options.topP ?? 0.9,
+          num_predict: options.numPredict ?? 2048
+        }
       }),
       signal: controller.signal
     });
@@ -102,7 +113,8 @@ export async function streamText(
   messages: ChatMessage[],
   emit: EmitEvent,
   signal?: AbortSignal,
-  fetchImpl: typeof fetch = fetch
+  fetchImpl: typeof fetch = fetch,
+  options: GenerationOptions = {}
 ): Promise<string> {
   const controller = new AbortController();
   const abort = () => controller.abort();
@@ -118,7 +130,11 @@ export async function streamText(
         messages,
         stream: true,
         think: false,
-        options: { temperature: 0.2, num_predict: 2048 }
+        options: {
+          temperature: options.temperature ?? 0.2,
+          top_p: options.topP ?? 0.9,
+          num_predict: options.numPredict ?? 2048
+        }
       }),
       signal: controller.signal
     });

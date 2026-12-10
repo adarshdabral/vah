@@ -27,6 +27,14 @@ export function createDocumentsRouter(config: Config) {
     res.json(success(req.requestId, data));
   });
 
+  router.post('/upload', async (req: Request, res: Response) => {
+    const data = await requestAiJson<unknown>(config, req.requestId, '/ai/documents/upload', {
+      method: 'POST',
+      body: JSON.stringify(req.body ?? {})
+    });
+    res.status(201).json(success(req.requestId, data));
+  });
+
   router.delete('/:id', async (req: Request, res: Response) => {
     const id = String(req.params.id);
     const data = await requestAiJson<unknown>(config, req.requestId, `/ai/documents/${encodeURIComponent(id)}`, {

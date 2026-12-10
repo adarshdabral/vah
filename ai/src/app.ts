@@ -9,6 +9,7 @@ import { requestId } from './middleware/request-id.js';
 import { createChatRouter } from './routes/chat.js';
 import { createDocumentsRouter } from './routes/documents.js';
 import { createHealthRouter } from './routes/health.js';
+import { createSettingsRouter } from './routes/settings.js';
 import { createRuntime, type Runtime } from './runtime.js';
 
 type AppOptions = {
@@ -24,7 +25,7 @@ export function createApp(options: AppOptions): Express {
   app.disable('x-powered-by');
   app.use(requestId);
   app.use(logger);
-  app.use(express.json({ limit: '2mb' }));
+  app.use(express.json({ limit: '40mb' }));
 
   const checkOllama = options.checkOllama ?? (() => checkOllamaClient(runtime.config));
   app.use('/health', createHealthRouter(runtime, checkOllama));
@@ -33,6 +34,7 @@ export function createApp(options: AppOptions): Express {
   internal.use(requireInternalToken(runtime.config));
   internal.use('/chat', createChatRouter(runtime));
   internal.use('/documents', createDocumentsRouter(runtime));
+  internal.use('/settings', createSettingsRouter(runtime));
   app.use('/ai', internal);
 
   app.use((_req: Request, _res: Response, next: NextFunction) => {

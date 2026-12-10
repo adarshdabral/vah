@@ -13,7 +13,7 @@ const historySchema = z.object({
 const chatSchema = z.object({
   message: z.string().min(1).max(8000),
   conversationId: z.string().regex(/^[A-Za-z0-9._-]{1,128}$/).optional(),
-  history: z.array(historySchema).max(40).optional()
+  history: z.array(historySchema).max(200).optional()
 });
 
 type CompletionData = { answer?: string; sources?: unknown[] };
@@ -28,10 +28,10 @@ export function createChatRouter(config: Config, store: ConversationStore) {
     }
 
     const session = store.ensureSession(parsed.data.conversationId);
-    const history = store.getMessages(session.id).map((message) => ({
+    const history = (parsed.data.history ?? store.getMessages(session.id).map((message) => ({
       role: message.role,
       content: message.content
-    }));
+    }))).slice(-40);
     store.appendMessage(session.id, 'user', parsed.data.message);
 
     res.status(200);
@@ -54,7 +54,7 @@ export function createChatRouter(config: Config, store: ConversationStore) {
     try {
       const upstream = await streamChat(config, req.requestId, {
         message: parsed.data.message,
-        history: parsed.data.history ?? history,
+        history,
         requestId: req.requestId
       }, controller.signal);
 

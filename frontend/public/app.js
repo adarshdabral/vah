@@ -18,7 +18,26 @@
     documentCount: document.getElementById('document-count'),
     banner: document.getElementById('banner'),
     bannerText: document.getElementById('banner-text'),
-    bannerRetry: document.getElementById('banner-retry')
+    bannerRetry: document.getElementById('banner-retry'),
+    historyList: document.getElementById('history-list'),
+    historyEmpty: document.getElementById('history-empty'),
+    openSettings: document.getElementById('open-settings'),
+    settingsModal: document.getElementById('settings-modal'),
+    settingsBackdrop: document.getElementById('settings-backdrop'),
+    closeSettings: document.getElementById('close-settings'),
+    kbUpload: document.getElementById('kb-upload'),
+    kbSync: document.getElementById('kb-sync'),
+    kbList: document.getElementById('kb-list'),
+    kbStatus: document.getElementById('kb-status'),
+    settingsStatus: document.getElementById('settings-status'),
+    settingsSave: document.getElementById('settings-save'),
+    settingsReset: document.getElementById('settings-reset'),
+    settingTemperature: document.getElementById('setting-temperature'),
+    settingTopP: document.getElementById('setting-topP'),
+    settingNumPredict: document.getElementById('setting-numPredict'),
+    settingRetrievalTopK: document.getElementById('setting-retrievalTopK'),
+    settingSimilarityThreshold: document.getElementById('setting-similarityThreshold'),
+    settingStrictGrounding: document.getElementById('setting-strictGrounding')
   };
 
   const state = {
@@ -40,6 +59,360 @@
 
   function hideBanner() {
     elements.banner.hidden = true;
+  }
+
+  function formatDate(value) {
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return '';
+    return date.toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+  }
+
+  function clearMessages() {
+    for (const node of [...elements.messages.children]) {
+      if (node !== elements.emptyState) node.remove();
+    }
+  }
+
+  function closeHistoryMenus(except = null) {
+    for (const menu of elements.historyList.querySelectorAll('.history-menu.open')) {
+      if (menu !== except) menu.classList.remove('open');
+    }
+  }
+
+  async function renameConversation(conversation) {
+    const next = window.prompt('Rename chat', conversation.title || 'Chat');
+    if (next === null) return;
+    const title = next.trim();
+    if (!title) return;
+    const response = await fetch(`${API_BASE}/conversations/${encodeURIComponent(conversation.id)}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title })
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(payload.error?.message || 'Failed to rename chat');
+    await loadHistory();
+  }
+
+  async function deleteConversation(conversation) {
+    if (!window.confirm(`Delete "${conversation.title || 'this chat'}"?`)) return;
+    const response = await fetch(`${API_BASE}/conversations/${encodeURIComponent(conversation.id)}`, { method: 'DELETE' });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(payload.error?.message || 'Failed to delete chat');
+    if (state.conversationId === conversation.id) {
+      state.conversationId = null;
+      sessionStorage.removeItem(STORAGE_KEY);
+      clearMessages();
+      elements.emptyState.hidden = false;
+    }
+    await loadHistory();
+  }
+
+  function renderHistory(conversations) {
+    const items = Array.isArray(conversations) ? conversations : [];
+    elements.historyList.replaceChildren();
+
+    if (items.length === 0) {
+      elements.historyEmpty.hidden = false;
+      elements.historyList.append(elements.historyEmpty);
+      return;
+    }
+
+    elements.historyEmpty.hidden = true;
+    for (const conversation of items) {
+      const row = document.createElement('div');
+      row.className = `history-item${conversation.id === state.conversationId ? ' is-active' : ''}`;
+      row.dataset.conversationId = conversation.id;
+
+      const main = document.createElement('button');
+      main.type = 'button';
+      main.className = 'history-item-main';
+      main.addEventListener('click', () => {
+        closeHistoryMenus();
+        loadConversation(conversation.id).catch(() => {
+          showBanner('Could not load that conversation.');
+        });
+      });
+
+      const title = document.createElement('span');
+      title.className = 'history-item-title';
+      title.textContent = conversation.title || 'Chat';
+
+      const meta = document.createElement('span');
+      meta.className = 'history-item-meta';
+      meta.textContent = formatDate(conversation.updatedAt || conversation.createdAt);
+      main.append(title, meta);
+
+      const menuWrap = document.createElement('div');
+      menuWrap.className = 'history-menu-wrap';
+
+      const menuBtn = document.createElement('button');
+      menuBtn.type = 'button';
+      menuBtn.className = 'history-menu-btn';
+      menuBtn.setAttribute('aria-label', 'Chat options');
+      menuBtn.textContent = '⋯';
+      menuBtn.addEventListener('click', (event) => {
+        event.stopPropagation();
+        const willOpen = !menu.classList.contains('open');
+        closeHistoryMenus();
+        if (willOpen) {
+          menu.classList.add('open');
+          const rect = menuBtn.getBoundingClientRect();
+          menu.style.top = `${rect.bottom + 4}px`;
+          menu.style.left = `${Math.min(rect.left, window.innerWidth - 150)}px`;
+        }
+      });
+
+      const menu = document.createElement('div');
+      menu.className = 'history-menu';
+
+      const renameBtn = document.createElement('button');
+      renameBtn.type = 'button';
+      renameBtn.className = 'history-menu-item';
+      renameBtn.textContent = 'Rename';
+      renameBtn.addEventListener('click', async (event) => {
+        event.stopPropagation();
+        closeHistoryMenus();
+        try { await renameConversation(conversation); } catch (err) { showBanner(err.message || 'Failed to rename chat'); }
+      });
+
+      const deleteBtn = document.createElement('button');
+      deleteBtn.type = 'button';
+      deleteBtn.className = 'history-menu-item danger';
+      deleteBtn.textContent = 'Delete';
+      deleteBtn.addEventListener('click', async (event) => {
+        event.stopPropagation();
+        closeHistoryMenus();
+        try { await deleteConversation(conversation); } catch (err) { showBanner(err.message || 'Failed to delete chat'); }
+      });
+
+      menu.append(renameBtn, deleteBtn);
+      menuWrap.append(menuBtn, menu);
+      row.append(main, menuWrap);
+      elements.historyList.append(row);
+    }
+  }
+
+  async function loadHistory() {
+    try {
+      const response = await fetch(`${API_BASE}/conversations`);
+      if (!response.ok) return;
+      const payload = await response.json();
+      renderHistory(payload?.data?.conversations ?? []);
+    } catch {
+      // Keep UI usable if history fails to load.
+    }
+  }
+
+  function renderStoredAssistantMessage(message) {
+    const view = addAssistantMessage();
+    view.raw = typeof message.content === 'string' ? message.content : '';
+    view.sourceList = Array.isArray(message.sources) ? message.sources : [];
+    renderContent(view, false);
+    renderSources(view);
+    if (view.sourceList.length > 0) {
+      setMeta(view, `Sources: ${view.sourceList.length}`);
+    } else {
+      setMeta(view, 'Response complete');
+    }
+  }
+
+  async function loadConversation(conversationId) {
+    if (state.streaming || !conversationId) return;
+    const response = await fetch(`${API_BASE}/conversations/${encodeURIComponent(conversationId)}/messages`);
+    if (!response.ok) throw new Error('Failed to load conversation');
+    const payload = await response.json();
+    const messages = payload?.data?.messages ?? [];
+
+    state.conversationId = conversationId;
+    sessionStorage.setItem(STORAGE_KEY, conversationId);
+    clearMessages();
+    elements.emptyState.hidden = messages.length > 0;
+
+    for (const message of messages) {
+      if (message.role === 'user') {
+        addUserMessage(message.content || '');
+      } else if (message.role === 'assistant') {
+        renderStoredAssistantMessage(message);
+      }
+    }
+
+    scrollToBottom();
+    hideBanner();
+    await loadHistory();
+  }
+
+  function setPanelStatus(el, text, kind = '') {
+    if (!el) return;
+    el.textContent = text || '';
+    el.className = `settings-status${kind ? ' ' + kind : ''}`;
+  }
+
+  function openSettings() {
+    elements.settingsModal.hidden = false;
+    loadSettings().catch((err) => setPanelStatus(elements.settingsStatus, err.message || 'Failed to load settings', 'error'));
+    loadKnowledgeBase().catch((err) => setPanelStatus(elements.kbStatus, err.message || 'Failed to load documents', 'error'));
+  }
+
+  function closeSettings() {
+    elements.settingsModal.hidden = true;
+  }
+
+  async function loadSettings() {
+    const response = await fetch(`${API_BASE}/settings`);
+    const payload = await response.json();
+    if (!response.ok) throw new Error(payload.error?.message || 'Failed to load settings');
+    const settings = payload?.data?.settings || {};
+    elements.settingTemperature.value = settings.temperature ?? 0.2;
+    elements.settingTopP.value = settings.topP ?? 0.9;
+    elements.settingNumPredict.value = settings.numPredict ?? 2048;
+    elements.settingRetrievalTopK.value = settings.retrievalTopK ?? 8;
+    elements.settingSimilarityThreshold.value = settings.similarityThreshold ?? 0.65;
+    elements.settingStrictGrounding.checked = settings.strictGrounding !== false;
+    setPanelStatus(elements.settingsStatus, 'Settings loaded.');
+  }
+
+  function readSettingsForm() {
+    return {
+      temperature: Number(elements.settingTemperature.value),
+      topP: Number(elements.settingTopP.value),
+      numPredict: Number(elements.settingNumPredict.value),
+      retrievalTopK: Number(elements.settingRetrievalTopK.value),
+      similarityThreshold: Number(elements.settingSimilarityThreshold.value),
+      strictGrounding: elements.settingStrictGrounding.checked
+    };
+  }
+
+  async function saveSettings() {
+    setPanelStatus(elements.settingsStatus, 'Saving...');
+    const response = await fetch(`${API_BASE}/settings`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(readSettingsForm())
+    });
+    const payload = await response.json();
+    if (!response.ok) throw new Error(payload.error?.message || 'Failed to save settings');
+    const settings = payload?.data?.settings || readSettingsForm();
+    elements.settingTemperature.value = settings.temperature;
+    elements.settingTopP.value = settings.topP;
+    elements.settingNumPredict.value = settings.numPredict;
+    elements.settingRetrievalTopK.value = settings.retrievalTopK;
+    elements.settingSimilarityThreshold.value = settings.similarityThreshold;
+    elements.settingStrictGrounding.checked = settings.strictGrounding !== false;
+    setPanelStatus(elements.settingsStatus, 'Settings saved.', 'success');
+  }
+
+  async function resetSettings() {
+    setPanelStatus(elements.settingsStatus, 'Resetting...');
+    const response = await fetch(`${API_BASE}/settings/reset`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+    const payload = await response.json();
+    if (!response.ok) throw new Error(payload.error?.message || 'Failed to reset settings');
+    const settings = payload?.data?.settings || {};
+    elements.settingTemperature.value = settings.temperature ?? 0.2;
+    elements.settingTopP.value = settings.topP ?? 0.9;
+    elements.settingNumPredict.value = settings.numPredict ?? 2048;
+    elements.settingRetrievalTopK.value = settings.retrievalTopK ?? 8;
+    elements.settingSimilarityThreshold.value = settings.similarityThreshold ?? 0.65;
+    elements.settingStrictGrounding.checked = settings.strictGrounding !== false;
+    setPanelStatus(elements.settingsStatus, 'Defaults restored.', 'success');
+  }
+
+  function renderKnowledgeBase(documents) {
+    elements.kbList.replaceChildren();
+    if (!documents.length) {
+      const empty = document.createElement('div');
+      empty.className = 'kb-item-meta';
+      empty.textContent = 'No documents found.';
+      elements.kbList.append(empty);
+      return;
+    }
+    for (const doc of documents) {
+      const item = document.createElement('div');
+      item.className = 'kb-item';
+
+      const main = document.createElement('div');
+      main.className = 'kb-item-main';
+      const name = document.createElement('div');
+      name.className = 'kb-item-name';
+      name.textContent = doc.name || doc.relativePath || doc.id;
+      const meta = document.createElement('div');
+      meta.className = 'kb-item-meta';
+      const badge = document.createElement('span');
+      badge.className = `kb-badge ${doc.status || ''}`;
+      badge.textContent = doc.status || 'unknown';
+      meta.append(badge, document.createTextNode(` · ${doc.fileType || 'file'} · ${doc.chunkCount ?? 0} chunks`));
+      if (doc.error) meta.append(document.createTextNode(` · ${doc.error}`));
+      main.append(name, meta);
+
+      const actions = document.createElement('div');
+      const del = document.createElement('button');
+      del.type = 'button';
+      del.className = 'button button--ghost';
+      del.textContent = 'Delete';
+      del.addEventListener('click', () => {
+        deleteDocument(doc.id, doc.name).catch((err) => setPanelStatus(elements.kbStatus, err.message || 'Delete failed', 'error'));
+      });
+      actions.append(del);
+
+      item.append(main, actions);
+      elements.kbList.append(item);
+    }
+  }
+
+  async function loadKnowledgeBase() {
+    const response = await fetch(`${API_BASE}/documents`);
+    const payload = await response.json();
+    if (!response.ok) throw new Error(payload.error?.message || 'Failed to load documents');
+    const docs = payload?.data?.documents || [];
+    renderKnowledgeBase(docs);
+    setPanelStatus(elements.kbStatus, `${docs.length} document(s).`);
+  }
+
+  async function uploadDocument(file) {
+    setPanelStatus(elements.kbStatus, `Uploading ${file.name}...`);
+    const contentBase64 = await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const result = String(reader.result || '');
+        const comma = result.indexOf(',');
+        resolve(comma >= 0 ? result.slice(comma + 1) : result);
+      };
+      reader.onerror = () => reject(new Error('Failed to read file'));
+      reader.readAsDataURL(file);
+    });
+
+    const response = await fetch(`${API_BASE}/documents/upload`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ fileName: file.name, contentBase64 })
+    });
+    const payload = await response.json();
+    if (!response.ok) throw new Error(payload.error?.message || 'Upload failed');
+    setPanelStatus(elements.kbStatus, `Uploaded ${file.name}. Indexing/sync complete.`, 'success');
+    await loadKnowledgeBase();
+    await refreshStatus();
+  }
+
+  async function deleteDocument(id, name) {
+    if (!window.confirm(`Delete "${name}" from the knowledge base? This removes the file and its indexed vectors.`)) return;
+    setPanelStatus(elements.kbStatus, `Deleting ${name}...`);
+    const response = await fetch(`${API_BASE}/documents/${encodeURIComponent(id)}`, { method: 'DELETE' });
+    const payload = await response.json();
+    if (!response.ok) throw new Error(payload.error?.message || 'Delete failed');
+    setPanelStatus(elements.kbStatus, `Deleted ${name}.`, 'success');
+    await loadKnowledgeBase();
+    await refreshStatus();
+  }
+
+  async function syncKnowledgeBase() {
+    setPanelStatus(elements.kbStatus, 'Syncing documents...');
+    const response = await fetch(`${API_BASE}/documents/sync`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+    const payload = await response.json();
+    if (!response.ok) throw new Error(payload.error?.message || 'Sync failed');
+    const summary = payload?.data || {};
+    setPanelStatus(elements.kbStatus, `Sync complete. Added ${summary.added ?? 0}, updated ${summary.updated ?? 0}, unchanged ${summary.unchanged ?? 0}, failed ${summary.failed ?? 0}.`, 'success');
+    await loadKnowledgeBase();
+    await refreshStatus();
   }
 
   async function refreshStatus() {
@@ -390,6 +763,7 @@
       state.controller = null;
       setStreaming(false);
       refreshStatus().catch(() => {});
+      loadHistory().catch(() => {});
     }
   }
 
@@ -399,14 +773,13 @@
     state.requestId = null;
     sessionStorage.removeItem(STORAGE_KEY);
 
-    for (const node of [...elements.messages.children]) {
-      if (node !== elements.emptyState) node.remove();
-    }
+    clearMessages();
     elements.emptyState.hidden = false;
     elements.input.value = '';
     autoResize();
     elements.input.focus();
     scrollToBottom();
+    loadHistory().catch(() => {});
   }
 
   function autoResize() {
@@ -455,10 +828,53 @@
     window.setTimeout(() => source.classList.remove('source--highlight'), 1800);
   });
 
+  if (elements.openSettings) elements.openSettings.addEventListener('click', openSettings);
+  if (elements.closeSettings) elements.closeSettings.addEventListener('click', closeSettings);
+  if (elements.settingsBackdrop) elements.settingsBackdrop.addEventListener('click', closeSettings);
+  if (elements.settingsSave) elements.settingsSave.addEventListener('click', () => {
+    saveSettings().catch((err) => setPanelStatus(elements.settingsStatus, err.message || 'Failed to save settings', 'error'));
+  });
+  if (elements.settingsReset) elements.settingsReset.addEventListener('click', () => {
+    resetSettings().catch((err) => setPanelStatus(elements.settingsStatus, err.message || 'Failed to reset settings', 'error'));
+  });
+  if (elements.kbSync) elements.kbSync.addEventListener('click', () => {
+    syncKnowledgeBase().catch((err) => setPanelStatus(elements.kbStatus, err.message || 'Sync failed', 'error'));
+  });
+  if (elements.kbUpload) elements.kbUpload.addEventListener('change', async (event) => {
+    const file = event.target.files && event.target.files[0];
+    if (!file) return;
+    try {
+      await uploadDocument(file);
+    } catch (err) {
+      setPanelStatus(elements.kbStatus, err.message || 'Upload failed', 'error');
+    } finally {
+      event.target.value = '';
+    }
+  });
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && elements.settingsModal && !elements.settingsModal.hidden) closeSettings();
+    if (event.key === 'Escape') closeHistoryMenus();
+  });
+  document.addEventListener('click', (event) => {
+    if (!event.target.closest('.history-menu-wrap')) closeHistoryMenus();
+  });
+  elements.historyList.addEventListener('scroll', () => closeHistoryMenus());
+
   refreshStatus().catch(() => {
     setStatus('error', 'Backend offline');
     showBanner('Cannot reach the backend. Start the backend service on port 4000.');
   });
+  loadHistory().catch(() => {});
+  if (state.conversationId) {
+    loadConversation(state.conversationId).catch(() => {
+      // If the stored conversation no longer exists, start fresh.
+      state.conversationId = null;
+      sessionStorage.removeItem(STORAGE_KEY);
+      clearMessages();
+      elements.emptyState.hidden = false;
+      loadHistory().catch(() => {});
+    });
+  }
   window.setInterval(() => refreshStatus().catch(() => {}), 30000);
   autoResize();
   elements.input.focus();

@@ -95,6 +95,7 @@ export function createOrchestrator(
       if (!normalized) {
         return abstain('AMBIGUOUS', 'AMBIGUOUS', 'Please enter a question or request.');
       }
+      const settings = store.getSettings();
 
       const selectedHistory = selectHistory(history);
       const documents = store.listDocuments();
@@ -175,21 +176,39 @@ export function createOrchestrator(
       const retrievalQuery = entities.referenceText
         ? `${entities.referenceText} ${normalized}`
         : normalized;
-      const { aboveThreshold } = await retrieve(
+      const scopedDocIds = entities.documentIds.length > 0
+        ? entities.documentIds
+        : (indexed.length === 1 ? [indexed[0].id] : []);
+      let { aboveThreshold } = await retrieve(
         config,
         embedder,
         vectorStore,
         store,
         retrievalQuery,
-        entities.documentIds
+        scopedDocIds,
+        settings.retrievalTopK,
+        settings.similarityThreshold
       );
+      // Safe fallback: if a doc-scope guess missed but evidence exists globally, try unscoped.
+      if (aboveThreshold.length === 0 && scopedDocIds.length > 0 && entities.documentIds.length > 0) {
+        ({ aboveThreshold } = await retrieve(
+          config,
+          embedder,
+          vectorStore,
+          store,
+          retrievalQuery,
+          [],
+          settings.retrievalTopK,
+          settings.similarityThreshold
+        ));
+      }
       const referenceChunk = entities.referenceText
         ? findReferenceChunk(store, documents, entities.referenceText)
         : null;
       const evidenceCandidates = referenceChunk && !aboveThreshold.some((candidate) => candidate.id === referenceChunk.id)
         ? [referenceChunk, ...aboveThreshold]
         : aboveThreshold;
-      const sufficiency = evaluateEvidence(retrievalQuery, evidenceCandidates, config.SIMILARITY_THRESHOLD);
+      const sufficiency = evaluateEvidence(retrievalQuery, evidenceCandidates, settings.similarityThreshold);
       emit({
         type: 'status',
         stage: 'evidence',
@@ -220,7 +239,8 @@ export function createOrchestrator(
         entities.referenceText,
         emit,
         signal,
-        fetchImpl
+        fetchImpl,
+        { temperature: settings.temperature, topP: settings.topP, numPredict: settings.numPredict }
       );
 
       const cleanedAnswer = stripInvalidCitationMarkers(answer);

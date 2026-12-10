@@ -31,6 +31,24 @@ export type ChunkRecord = {
   createdAt: string;
 };
 
+export type AppSettings = {
+  temperature: number;
+  topP: number;
+  numPredict: number;
+  retrievalTopK: number;
+  similarityThreshold: number;
+  strictGrounding: boolean;
+};
+
+export const DEFAULT_APP_SETTINGS: AppSettings = {
+  temperature: 0.2,
+  topP: 0.9,
+  numPredict: 2048,
+  retrievalTopK: 8,
+  similarityThreshold: 0.65,
+  strictGrounding: true
+};
+
 type DocumentRow = {
   id: string;
   relative_path: string;
@@ -131,6 +149,12 @@ export class DocumentStore {
       );
 
       CREATE INDEX IF NOT EXISTS idx_chunks_document ON chunks(document_id, chunk_index);
+
+      CREATE TABLE IF NOT EXISTS settings (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
     `);
   }
 
@@ -232,7 +256,53 @@ export class DocumentStore {
     })();
   }
 
+  getSettings(): AppSettings {
+    const rows = this.db.prepare('SELECT key, value FROM settings').all() as Array<{ key: string; value: string }>;
+    const raw: Record<string, unknown> = {};
+    for (const row of rows) {
+      try {
+        raw[row.key] = JSON.parse(row.value) as unknown;
+      } catch {
+        raw[row.key] = row.value;
+      }
+    }
+    return normalizeSettings(raw);
+  }
+
+  updateSettings(patch: Partial<AppSettings>): AppSettings {
+    const current = this.getSettings();
+    const next = normalizeSettings({ ...current, ...patch });
+    const timestamp = new Date().toISOString();
+    const upsert = this.db.prepare(`
+      INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)
+      ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
+    `);
+    this.db.transaction(() => {
+      for (const [key, value] of Object.entries(next)) {
+        upsert.run(key, JSON.stringify(value), timestamp);
+      }
+    })();
+    return next;
+  }
+
   close(): void {
     this.db.close();
   }
+}
+
+function clampNumber(value: unknown, fallback: number, min: number, max: number): number {
+  const num = typeof value === 'number' ? value : typeof value === 'string' ? Number(value) : NaN;
+  if (!Number.isFinite(num)) return fallback;
+  return Math.min(max, Math.max(min, num));
+}
+
+export function normalizeSettings(input: Partial<Record<keyof AppSettings, unknown>>): AppSettings {
+  return {
+    temperature: clampNumber(input.temperature, DEFAULT_APP_SETTINGS.temperature, 0, 1),
+    topP: clampNumber(input.topP, DEFAULT_APP_SETTINGS.topP, 0, 1),
+    numPredict: Math.round(clampNumber(input.numPredict, DEFAULT_APP_SETTINGS.numPredict, 128, 8192)),
+    retrievalTopK: Math.round(clampNumber(input.retrievalTopK, DEFAULT_APP_SETTINGS.retrievalTopK, 1, 20)),
+    similarityThreshold: clampNumber(input.similarityThreshold, DEFAULT_APP_SETTINGS.similarityThreshold, 0, 1),
+    strictGrounding: typeof input.strictGrounding === 'boolean' ? input.strictGrounding : DEFAULT_APP_SETTINGS.strictGrounding
+  };
 }

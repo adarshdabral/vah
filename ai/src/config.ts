@@ -39,6 +39,8 @@ const envSchema = z.object({
   VECTOR_METRIC: z.enum(['cosine', 'euclidean', 'dotproduct']).default('cosine'),
   DOCUMENTS_DIR: z.string().min(1).default('documents'),
   STORAGE_DB_PATH: z.string().min(1).default('storage/ingestion.sqlite'),
+  AUTO_INGEST_ON_START: z.enum(['true', 'false']).default('true').transform((value) => value === 'true'),
+  AUTO_INGEST_POLL_MS: z.coerce.number().int().nonnegative().default(15000),
   CHUNK_SIZE: z.coerce.number().int().positive().default(1000),
   CHUNK_OVERLAP: z.coerce.number().int().nonnegative().default(150),
   RETRIEVAL_TOP_K: z.coerce.number().int().positive().default(8),

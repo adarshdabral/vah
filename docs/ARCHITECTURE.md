@@ -92,7 +92,7 @@ All three services bind to `127.0.0.1`. Internal `/ai/*` routes require `Authori
 
 `POST /api/documents/sync` → backend → AI Engine `POST /ai/documents/sync`:
 
-1. Discover `.pdf`, `.docx`, `.txt` files under `documents/`.
+1. Discover `.pdf`, `.docx`, `.txt`, `.xlsx` files under `documents/`.
 2. Derive a stable document ID from the relative path and compute a SHA-256 checksum.
 3. Skip unchanged `indexed` files; process new, modified, and failed files.
 4. Parse to pages, clean text, and chunk with configurable size/overlap.
@@ -101,7 +101,7 @@ All three services bind to `127.0.0.1`. Internal `/ai/*` routes require `Authori
 7. Persist chunk text and lifecycle status in `storage/ingestion.sqlite`. On failure the record is `failed` with the error message.
 8. Source files that disappeared are marked `deleted`, their chunks removed, and vectors deleted.
 
-Startup does not re-ingest. Ingestion is explicit and idempotent.
+Ingestion is explicit/idempotent and can also run automatically (startup sync + optional polling via `AUTO_INGEST_ON_START` / `AUTO_INGEST_POLL_MS`); manual `POST /api/documents/sync` remains supported.
 
 ## 7. Data ownership
 

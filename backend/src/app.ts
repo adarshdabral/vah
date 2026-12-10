@@ -10,6 +10,7 @@ import { createChatRouter } from './routes/chat.js';
 import { createConversationsRouter } from './routes/conversations.js';
 import { createDocumentsRouter } from './routes/documents.js';
 import { createHealthRouter } from './routes/health.js';
+import { createSettingsRouter } from './routes/settings.js';
 import { ConversationStore } from './storage/conversations.js';
 
 type AppOptions = {
@@ -27,13 +28,14 @@ export function createApp(options: AppOptions = {}): Express {
   app.use(requestId);
   app.use(cors(config));
   app.use(logger);
-  app.use(express.json({ limit: '2mb' }));
+  app.use(express.json({ limit: '40mb' }));
 
   const checkAiEngine = options.checkAiEngine ?? (() => checkAiEngineClient(config));
   app.use('/health', createHealthRouter(checkAiEngine));
   app.use('/api/chat', createChatRouter(config, store));
   app.use('/api/documents', createDocumentsRouter(config));
   app.use('/api/conversations', createConversationsRouter(store));
+  app.use('/api/settings', createSettingsRouter(config));
 
   app.use((_req: Request, _res: Response, next: NextFunction) => {
     next(new AppError(404, 'NOT_FOUND', 'Route not found'));

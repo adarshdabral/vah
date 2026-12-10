@@ -1,0 +1,1383 @@
+# MASTER PROMPT: E-COMMERCE AI INTELLIGENCE PLATFORM — COMPLETE ARCHITECTURE & IMPLEMENTATION BLUEPRINT
+
+## YOUR ROLE
+
+Act as a Principal Software Architect, AI Systems Engineer, Senior Backend Architect, Data Engineer, and Technical Product Developer.
+
+Your responsibility is to study the product concept, evaluate its technical feasibility, identify architectural risks, and develop a complete, practical, optimized implementation blueprint.
+
+You are NOT being asked to start implementing the application.
+
+You are being asked to design the architecture and implementation plan that will guide an AI coding agent or development team through the entire development process.
+
+The architecture must be sufficiently detailed that a developer can understand:
+
+- What needs to be built.
+- Why it needs to be built.
+- How each component works.
+- How components communicate.
+- What information flows between them.
+- What dependencies exist.
+- What shall be my marketing stratergy for next week?
+- How to verify that each component works.
+- How to identify and debug failures.
+- What constitutes successful implementation.
+
+**The most important requirement: Design the system so that its entire AI lifecycle is observable, traceable, testable, and debuggable.**
+
+We must never have a situation where the AI gives an incorrect response and we cannot determine whether the problem originated in ingestion, retrieval, context management, orchestration, data interpretation, reasoning, or response generation.
+
+---
+
+# PART 1 — PRODUCT DESCRIPTION
+
+## 1. Product Overview
+
+We are building an AI-powered SaaS platform specifically designed for e-commerce businesses.
+
+The objective is to provide e-commerce owners with an intelligent assistant that understands their entire business through their actual business data.
+
+Instead of manually navigating multiple dashboards, spreadsheets, analytics tools, and operational systems, business owners should be able to interact with their business through natural language.
+
+Examples:
+
+- What was my revenue this month?
+- Which products are performing the best?
+- Why did my sales decrease last week?
+- Which customers are purchasing repeatedly?
+- Which products are generating the highest profit margins?
+- How much inventory do I need for the coming month?
+- Which marketing channel is bringing the most revenue?
+- What is affecting my profitability?
+- What should I prioritize to improve business performance?
+
+The platform should not behave like a generic chatbot.
+
+It should function as a specialized e-commerce business intelligence system with the capabilities of a business strategist, financial analyst, data analyst, business operations consultant, and business scientist.
+
+The ultimate objective is to make business intelligence accessible to e-commerce owners without requiring them to depend entirely on developers, data analysts, or operational consultants.
+
+## 2. Product Vision
+
+The product should evolve through six levels:
+
+1. Understand — Understand the business, its data, industry and context.
+2. Analyze — Calculate and explain business performance.
+3. Investigate — Identify the factors behind business changes.
+4. Predict — Forecast future business scenarios.
+5. Recommend — Suggest evidence-based business decisions.
+6. Execute — Perform approved business operations.
+
+Our core proposition:
+
+"An AI-powered business intelligence system that understands an e-commerce business, not just its data."
+
+---
+
+# PART 2 — CURRENT DEVELOPMENT STATUS
+
+We have already built a basic RAG chatbot as an initial experiment to understand AI development.
+
+The current experimental setup includes:
+
+- Ollama for local model and embedding workflows.
+- Qwen3.5:4b for conversational responses.
+- A basic document ingestion and retrieval pipeline.
+- A conversational interface for asking questions about uploaded documents.
+
+This implementation is only a proof of concept.
+
+We now want to establish a proper production-oriented architecture before expanding development.
+
+IMPORTANT:
+
+Do not assume that the existing experimental architecture is suitable for the final product.
+
+Evaluate it objectively.
+
+Identify:
+
+- What can be reused.
+- What needs refactoring.
+- What should be replaced.
+- What is missing.
+- What should not be introduced unnecessarily.
+
+Do not recommend retaining a technology simply because it has already been used.
+
+---
+
+# PART 3 — PRODUCT FUNCTIONALITIES
+
+Design the architecture around the following product capabilities.
+
+## 3. Multi-Tenant SaaS Platform
+
+The application must support multiple e-commerce businesses.
+
+Initial onboarding:
+
+1. User visits the application.
+2. User signs up or logs in.
+3. User establishes an organization/business. During this process it also add resource credentails like maybe pinecone creds for the vectorDB.
+4. User becomes the tenant owner.
+5. User configures the business profile.
+6. User connects the required data sources.
+7. System validates the connections and initializes data ingestion.
+8. User is redirected to the dashboard and AI chat interface.
+
+Each tenant must have independent:
+
+- Organization profile.
+- Users and memberships.
+- Integrations.
+- Database connections.
+- Business data.
+- Documents and knowledge.
+- Conversations.
+- Business context.
+- AI preferences.
+- Analytics.
+- Permissions.
+- Usage limits.
+
+A tenant must never access another tenant's data.
+
+Support multiple stores under one organization, including stores operating in different regions and currencies.
+
+Start with a shared SaaS architecture, but evaluate the possibility of dedicated tenant infrastructure for enterprise customers.
+
+## 4. Organization and Business Configuration
+
+We want the organization setup to be detailed enough that the AI understands the nature of the business.
+
+The onboarding system should collect relevant information such as:
+
+- Business name.
+- Industry and sub-industry.
+- Business model.
+- Product categories.
+- Target customers.
+- Geographic markets.
+- Currency and time zone.
+- Sales channels.
+- Business goals.
+- Pricing strategy.
+- Operational policies.
+- Financial assumptions.
+- Competitor information, where supplied or obtained through authorized research.
+
+The organization profile should become structured business context that the AI can retrieve when required.
+
+Also evaluate how the platform can enrich this context using relevant industry research, market trends and external information.
+
+External research must remain distinguishable from verified internal business data.
+
+## 5. Data Source Integration
+
+We want flexible data-source onboarding.
+
+Evaluate all practical integration approaches:
+
+### A. E-commerce platform integrations
+
+- Shopify.
+- WooCommerce.
+- Other commerce platforms in future.
+
+### B. Direct database connections
+
+- MongoDB Atlas.
+- PostgreSQL.
+- MySQL.
+- Other databases where practical.
+
+### C. Vector database connections
+
+- Pinecone.
+- Qdrant.
+- Chroma.
+- Other relevant providers.
+
+### D. Business documents
+
+- PDF.
+- CSV.
+- Excel.
+- Word documents.
+- Product catalogues.
+- Business policies.
+- Financial documents.
+- Supplier information.
+
+### E. External business integrations
+
+- Meta Ads.
+- Google Ads.
+- Google Analytics.
+- Payment providers.
+- Shipping providers.
+- CRM systems.
+- Accounting systems.
+
+Do not assume all integrations should be implemented immediately.
+
+Evaluate:
+
+- Which integrations belong in the MVP.
+- Which should be introduced later.
+- Which data sources should be connected directly.
+- Which should be synchronized into our own infrastructure.
+- Whether customers should bring their own databases or use platform integrations.
+- How different schemas can be normalized.
+- How data freshness will be maintained.
+
+Recommend the simplest secure and scalable integration strategy.
+
+For direct database connections, consider read-only credentials, encrypted connection strings, network restrictions, connection pooling, timeouts, schema inspection, tenant isolation and database-specific adapters.
+
+Do not expose customer database credentials to the LLM.
+
+## 6. Conversational Business Intelligence
+
+This is the primary product feature.
+
+The user should be able to ask natural-language questions about their business.
+
+The AI should:
+
+- Understand the question.
+- Identify intent.
+- Extract entities.
+- Resolve dates and filters.
+- Retrieve relevant business context.
+- Identify required metrics.
+- Select the appropriate data tools.
+- Execute validated queries.
+- Interpret results.
+- Generate evidence-backed responses.
+- Produce charts, tables and comparisons.
+
+It must support contextual follow-up conversations.
+
+Example:
+
+User: Show my best-selling products.
+
+AI: Returns the top five products.
+
+User: What about their profit margins?
+
+AI: Understands that "their" refers to the previously identified products.
+
+User: Which one should I promote?
+
+AI: Evaluates product performance, profitability and available business context before making a recommendation.
+
+The system must also detect ambiguity and request clarification when necessary.
+
+## 7. Business Analytics
+
+Plan the analytics architecture for:
+
+### Sales
+
+- Revenue.
+- Orders.
+- Average order value.
+- Sales growth.
+- Refunds.
+- Cancellations.
+- Geography.
+- Channels.
+
+### Products
+
+- Best-selling products.
+- Slow-moving products.
+- Product profitability.
+- Return rates.
+- Category performance.
+- Inventory-to-sales ratios.
+
+### Customers
+
+- New vs returning customers.
+- Customer lifetime value.
+- Repeat purchase rate.
+- Customer segmentation.
+- Purchase behavior.
+- Cohort analysis.
+
+### Financial
+
+- Gross revenue.
+- Net revenue.
+- Discounts.
+- Refunds.
+- Cost of goods sold.
+- Gross profit.
+- Contribution margins.
+- Marketing expenditure.
+- Customer acquisition cost.
+
+The system must distinguish between observed, calculated, estimated and unavailable metrics.
+
+Do not allow the LLM to invent financial formulas.
+
+Design a central semantic metric layer with controlled definitions, calculation rules, supported dimensions and validation.
+
+## 8. Predictive Intelligence
+
+Eventually support:
+
+- Sales forecasting.
+- Inventory demand forecasting.
+- Stockout prediction.
+- Customer purchasing predictions.
+- Revenue anomaly detection.
+- Product trend detection.
+- Business opportunity identification.
+
+Evaluate which capabilities need conventional statistical or machine-learning models rather than LLM reasoning.
+
+Do not use an LLM as a substitute for a proper forecasting or statistical engine.
+
+## 9. Business Knowledge and RAG
+
+Businesses should be able to upload documents and provide business-specific information.
+
+Examples:
+
+- Product catalogues.
+- Return policies.
+- Supplier information.
+- Pricing documents.
+- Business strategies.
+- Internal operational procedures.
+
+The RAG system should retrieve relevant information to support business conversations.
+
+It must distinguish between:
+
+1. Structured business data.
+2. Unstructured business knowledge.
+3. Conversational memory.
+4. External industry knowledge.
+
+These are different sources and must not be treated as one generic vector-search collection.
+
+## 10. AI Recommendations and Actions
+
+The AI should eventually recommend and execute approved business operations.
+
+Examples:
+
+- Change product prices.
+- Create discounts.
+- Update product availability.
+- Generate reports.
+- Create operational tasks.
+
+All write operations must have explicit permissions, parameter validation, approval where appropriate, idempotency and execution auditing.
+
+This functionality can be introduced after reliable analytical intelligence is established.
+
+---
+
+# PART 4 — THE MOST IMPORTANT REQUIREMENT: AI OBSERVABILITY AND DEBUGGING
+
+This is the highest-priority architectural requirement.
+
+We have encountered a recurring problem during AI development.
+
+When a chatbot gives an incorrect answer, it is difficult to establish:
+
+- Whether it understood the user's question.
+- Whether it retrieved the right context.
+- Whether the required information existed in the vector database.
+- Whether retrieval returned relevant results.
+- Whether conversation history was included.
+- Whether the model actually received the retrieved context.
+- Whether it interpreted the context correctly.
+- Whether it used the right business data.
+- Whether the response was grounded in evidence.
+
+We want to solve this architecturally.
+
+**Every AI interaction must have a traceable chronology of its execution.**
+
+## 11. AI Execution Lifecycle
+
+Design a standardized lifecycle for every user message.
+
+The proposed lifecycle is:
+
+1. MESSAGE_RECEIVED
+2. MESSAGE_NORMALIZED
+3. TENANT_CONTEXT_RESOLVED
+4. CONVERSATION_CONTEXT_RETRIEVED
+5. INTENT_CLASSIFIED
+6. ENTITY_AND_TIME_RESOLVED
+7. BUSINESS_CONTEXT_RETRIEVED
+8. RETRIEVAL_EXECUTED
+9. RETRIEVAL_VALIDATED
+10. QUERY_PLAN_GENERATED
+11. QUERY_VALIDATED
+12. DATA_RETRIEVED
+13. EVIDENCE_AGGREGATED
+14. ANSWER_SUFFICIENCY_CHECKED
+15. LLM_CONTEXT_ASSEMBLED
+16. LLM_RESPONSE_GENERATED
+17. RESPONSE_GROUNDING_VALIDATED
+18. RESPONSE_PERSISTED
+19. MESSAGE_COMPLETED
+
+This is a proposed starting lifecycle.
+
+Evaluate it, correct the sequence, remove unnecessary stages and introduce missing stages.
+
+Not every query requires every stage.
+
+For example:
+
+- A simple sales question may need structured database queries but no RAG.
+- A policy question may need document retrieval but no analytical query.
+- A profitability investigation may need multiple queries and combined reasoning.
+
+Design conditional execution paths while maintaining one standardized observability framework.
+
+## 12. Stage-Level Execution Tracking
+
+For every lifecycle stage, establish:
+
+- Stage name.
+- Stage status.
+- Start timestamp.
+- End timestamp.
+- Duration.
+- Input reference.
+- Output reference.
+- Relevant metadata.
+- Success or failure.
+- Error code.
+- Error description.
+- Retry count.
+- Correlation ID.
+- Parent execution ID.
+
+Suggested states:
+
+PENDING
+RUNNING
+COMPLETED
+FAILED
+SKIPPED
+RETRYING
+CANCELLED
+
+A stage must explicitly record why it was skipped.
+
+Do not silently skip important processing stages.
+
+## 13. Retrieval Observability
+
+We specifically want to know whether the AI is actually fetching the required context.
+
+Design retrieval diagnostics that capture:
+
+- Retrieval query.
+- Query type.
+- Data source.
+- Tenant identifier.
+- Vector namespace or database scope.
+- Number of retrieved records.
+- Document/source identifiers.
+- Chunk identifiers.
+- Similarity scores or relevant ranking information.
+- Retrieval filters.
+- Relevance evaluation.
+- Whether the retrieved content entered the final LLM context.
+- Whether retrieval was skipped and why.
+
+Where appropriate, provide a controlled diagnostic view of the retrieved content, with PII redaction and restricted access.
+
+We should be able to answer:
+
+"Was the correct document actually retrieved?"
+
+"Was the correct document rejected during relevance validation?"
+
+"Was it retrieved but excluded during context assembly?"
+
+"Was it included in the prompt but ignored by the model?"
+
+These are different failure conditions and must be independently diagnosable.
+
+## 14. Context Observability
+
+We need to distinguish between different types of context.
+
+Design separate management for:
+
+A. Conversation history
+
+- Previous messages.
+- Relevant previous assistant responses.
+- Follow-up references.
+- Conversation summaries.
+- Context window management.
+
+B. Business context
+
+- Organization profile.
+- Industry.
+- Business model.
+- Goals.
+- Business rules.
+- Metric definitions.
+- Business preferences.
+
+C. Retrieved knowledge
+
+- Documents.
+- Relevant chunks.
+- Product information.
+- Policies.
+- Supplier information.
+
+D. Structured data evidence
+
+- Query results.
+- Metrics.
+- Aggregations.
+- Filters.
+- Date ranges.
+- Data freshness.
+
+E. External knowledge
+
+- Market research.
+- Industry trends.
+- External sources and publication dates.
+
+For each category, establish:
+
+- Retrieval status.
+- Version or timestamp.
+- Source.
+- Relevance.
+- Context inclusion status.
+- Exclusion reason, where applicable.
+
+We need to see exactly what context the model received for a given interaction.
+
+## 15. AI Debugging Dashboard
+
+Design an internal developer-facing observability interface.
+
+For every user message, developers should be able to inspect its complete execution trace.
+
+Suggested layout:
+
+**Conversation Execution**
+
+- Original user message.
+- Tenant and conversation references.
+- Execution status.
+- Total processing time.
+- Model and provider.
+- Token usage.
+- Estimated AI cost.
+
+**Chronological Timeline**
+
+Show each processing stage in order, including:
+
+- Status.
+- Duration.
+- Inputs.
+- Outputs.
+- Errors.
+- Retry information.
+
+**Context Inspector**
+
+Show:
+
+- Previous conversation context retrieved.
+- Business profile context.
+- Retrieved documents and chunks.
+- Structured data evidence.
+- Final context assembled for the LLM.
+
+**Retrieval Inspector**
+
+Show:
+
+- Retrieval query.
+- Search parameters.
+- Retrieved sources.
+- Ranking.
+- Relevance validation.
+- Missing context.
+
+**LLM Inspector**
+
+Show:
+
+- Model used.
+- Prompt/template version.
+- Context references.
+- Token counts.
+- Structured output.
+- Response metadata.
+
+Sensitive data must be redacted by default. Full diagnostic access should be permission-controlled.
+
+## 16. AI Reliability Checks
+
+Establish deterministic checks wherever possible.
+
+Examples:
+
+- Was the correct tenant resolved?
+- Was the correct conversation loaded?
+- Was the relevant context retrieved?
+- Was retrieval sufficiently relevant?
+- Was the required data source available?
+- Was the query plan valid?
+- Did the query return results?
+- Was the data fresh enough?
+- Were metric calculations successful?
+- Did the final answer contain unsupported claims?
+- Did the model follow its structured output contract?
+
+Define failure codes and recovery behavior for every critical stage.
+
+Do not depend on the LLM to evaluate its own correctness as the only validation mechanism.
+
+Introduce evaluation datasets and repeatable tests for known questions and expected results.
+
+## 17. AI Knowledge and Learning Management
+
+We want to understand what the AI has learned about a business.
+
+However, do not assume that every conversation permanently trains or changes the LLM.
+
+Design separate systems for:
+
+- Uploaded business knowledge.
+- Indexed document knowledge.
+- Structured business data.
+- Conversation memory.
+- Business profile and preferences.
+- Derived insights.
+- Model fine-tuning, if justified.
+
+Every knowledge source should have a lifecycle:
+
+SOURCE_CREATED
+INGESTION_PENDING
+INGESTING
+NORMALIZED
+CHUNKED
+EMBEDDING_PENDING
+EMBEDDING_COMPLETED
+INDEXING
+INDEXED
+AVAILABLE
+UPDATED
+REINDEX_REQUIRED
+FAILED
+DELETED
+
+Evaluate and improve these states.
+
+The system should be able to show:
+
+- What sources exist.
+- What sources have been ingested.
+- What sources have been indexed.
+- What sources failed.
+- Which version is currently active.
+- When the information was last updated.
+- Whether retrieval can access the latest version.
+
+For structured data, design a separate synchronization and freshness lifecycle.
+
+A document being marked as indexed must not automatically mean that it is retrievable or that it has been included in a particular AI interaction.
+
+## 18. Debugging Example — Required Acceptance Scenario
+
+Design the system so that we can diagnose this situation:
+
+User asks:
+
+"What was our total revenue last month?"
+
+Expected result: The AI retrieves the correct business data, calculates the metric using the approved definition and responds accurately.
+
+But suppose it returns an incorrect figure.
+
+We should be able to inspect the execution trace and identify whether:
+
+1. The wrong tenant was resolved.
+2. The date range was interpreted incorrectly.
+3. The wrong metric definition was selected.
+4. The data synchronization was incomplete.
+5. The generated query was incorrect.
+6. The query returned incorrect data.
+7. The calculation was incorrect.
+8. The correct result was retrieved but incorrectly passed to the LLM.
+9. The LLM misinterpreted the result.
+10. The response generator introduced unsupported information.
+
+The architecture should make it possible to identify the exact failing stage without guessing.
+
+---
+
+# PART 5 — AI ARCHITECTURE AND MODEL STRATEGY
+
+## 19. RAG + Fine-Tuning Evaluation
+
+Our initial thought is to use RAG combined with a fine-tuned model.
+
+We want an AI that behaves like a highly capable e-commerce strategist and analyst.
+
+However, evaluate whether this is the right approach.
+
+Do not blindly recommend fine-tuning.
+
+Explain the appropriate role of:
+
+- Foundation models.
+- Prompt engineering.
+- Structured outputs.
+- Tool calling.
+- RAG.
+- Conversation memory.
+- Business context.
+- Fine-tuning.
+- Domain-specific evaluation.
+
+Determine which responsibilities belong to each component.
+
+The model should not be expected to memorize changing business data.
+
+Business knowledge should be retrieved or queried from authoritative sources.
+
+If fine-tuning is recommended, specify:
+
+- What should be fine-tuned.
+- Why.
+- What dataset is required.
+- How training data will be prepared.
+- How quality will be measured.
+- When fine-tuning becomes worthwhile.
+
+## 20. AI Orchestrator
+
+Design a controlled orchestrator responsible for:
+
+- Understanding user intent.
+- Resolving entities.
+- Managing context.
+- Selecting tools.
+- Planning queries.
+- Executing retrieval.
+- Validating evidence.
+- Handling ambiguity.
+- Managing retries.
+- Generating responses.
+- Maintaining execution chronology.
+
+Avoid unnecessary autonomous agent loops.
+
+Use deterministic workflows wherever they are sufficient.
+
+The AI should decide what it needs, but application services must enforce permissions, data boundaries and execution rules.
+
+## 21. Context Management and Memory
+
+Design a proper context management system.
+
+It must handle:
+
+- Short-term conversation history.
+- Long-term business preferences.
+- Business profile.
+- Previous analytical results.
+- Follow-up references.
+- Context summarization.
+- Context expiration.
+- Context versioning.
+- Conflicting or outdated information.
+
+Example:
+
+User: Show our best-selling products.
+
+User: What are their profit margins?
+
+The system must correctly resolve "their".
+
+However, if the user changes the date range or product category, obsolete filters must not remain active accidentally.
+
+Design explicit context update and invalidation rules.
+
+---
+
+# PART 6 — DATA ARCHITECTURE
+
+## 22. Data Ingestion
+
+Design a reliable pipeline covering:
+
+1. Source connection.
+2. Authentication.
+3. Schema discovery.
+4. Historical import.
+5. Normalization.
+6. Validation.
+7. Persistence.
+8. Incremental synchronization.
+9. Webhook processing.
+10. Reconciliation.
+11. Data freshness tracking.
+
+Consider duplicate events, out-of-order updates, missing webhooks, partial imports, rate limits, retries and external API failures.
+
+## 23. Canonical Business Data Model
+
+Design a normalized internal schema covering:
+
+- Tenant.
+- User.
+- Membership.
+- Organization.
+- Store.
+- Integration.
+- Sync job.
+- Product.
+- Product variant.
+- Order.
+- Order item.
+- Customer.
+- Refund.
+- Inventory.
+- Payment.
+- Discount.
+- Financial records.
+- Business document.
+- Conversation.
+- Message.
+- Metric definition.
+- Alert.
+- Action execution.
+- Audit log.
+
+Define the relationships and tenant ownership rules.
+
+Evaluate which entities require historical snapshots or event records.
+
+## 24. Analytical Data Layer
+
+Design the architecture for:
+
+- Raw source data.
+- Canonical transactional data.
+- Derived business metrics.
+- Aggregated analytics.
+- Historical trends.
+- Forecasting datasets.
+
+Decide whether PostgreSQL alone is sufficient initially or whether a separate analytical database is required.
+
+Avoid introducing multiple databases without a clear performance or functional requirement.
+
+## 25. Semantic Metric Layer
+
+Design a centralized metric registry.
+
+For every metric define:
+
+- Name.
+- Description.
+- Formula.
+- Source fields.
+- Filters.
+- Dimensions.
+- Aggregation logic.
+- Currency behavior.
+- Time-zone behavior.
+- Permissions.
+- Data requirements.
+- Validation tests.
+
+All dashboards and AI responses must use the same authoritative metric definitions.
+
+This prevents the chatbot and dashboard from showing different answers for the same metric.
+
+---
+
+# PART 7 — MULTI-TENANT SECURITY AND PRIVACY
+
+## 26. Tenant Isolation
+
+Design tenant isolation across:
+
+- API.
+- Database.
+- Cache.
+- Vector database.
+- File storage.
+- AI context.
+- Background jobs.
+- Logs.
+- Exports.
+- Analytics.
+- Action execution.
+
+Consider PostgreSQL Row-Level Security, tenant-scoped authorization, composite constraints and secure connection management.
+
+Tenant identity must always be established and verified on the server.
+
+## 27. Privacy Architecture
+
+Merchants will provide highly confidential commercial and customer data.
+
+Establish:
+
+- OAuth-based integrations.
+- Encrypted credentials.
+- Encryption in transit and at rest.
+- Least-privilege access.
+- PII minimization.
+- Redaction before external LLM processing.
+- Restricted employee access.
+- Audit trails.
+- Data retention.
+- Data export.
+- Complete deletion workflows.
+- AI provider privacy requirements.
+
+The LLM must never receive unrestricted database access.
+
+Evaluate whether direct customer database connectivity or synchronization into our infrastructure is more appropriate for different integration types.
+
+---
+
+# PART 8 — SYSTEM DESIGN AND TECHNICAL DECISIONS
+
+## 28. Recommended Technology Stack
+
+Evaluate the most suitable technologies for:
+
+- Frontend.
+- Backend.
+- Database.
+- Analytical storage.
+- Vector storage.
+- Embedding models.
+- LLM providers.
+- AI orchestration.
+- Queues and background workers.
+- Caching.
+- Object storage.
+- Monitoring.
+- Deployment.
+
+We prefer a simple and optimized stack.
+
+Avoid unnecessary microservices, infrastructure complexity and technology duplication.
+
+We want an architecture that is easy for an AI coding agent to understand, implement and debug.
+
+## 29. Architecture Style
+
+Evaluate:
+
+- Modular monolith.
+- Microservices.
+- Event-driven architecture.
+- Background workers.
+- Separate AI execution service.
+- Separate data ingestion service.
+
+Recommend the simplest architecture that supports our expected initial scale while leaving a clear path for future scaling.
+
+Explain which modules should remain together and which need independent execution.
+
+## 30. Concurrency and Reliability
+
+Identify all important race conditions and consistency risks.
+
+Consider:
+
+- Multiple simultaneous conversations.
+- Concurrent AI requests.
+- Out-of-order message completion.
+- Duplicate webhook processing.
+- Concurrent data synchronization.
+- Connection pool exhaustion.
+- Cache invalidation.
+- Conflicting business context updates.
+- Concurrent action execution.
+- Worker crashes.
+- Partial transactions.
+- Tenant subscription changes during processing.
+
+Define idempotency, locking, versioning, retry and recovery strategies.
+
+---
+
+# PART 9 — IMPLEMENTATION PLAN
+
+## 31. Build a Dependency-Aware Development Roadmap
+
+After completing the architecture, divide implementation into logical phases.
+
+Each phase must contain:
+
+1. Objective.
+2. Features and modules.
+3. Technical dependencies.
+4. Database changes.
+5. API requirements.
+6. Background jobs.
+7. AI components, where relevant.
+8. Security requirements.
+9. Observability requirements.
+10. Testing requirements.
+11. Acceptance criteria.
+12. Expected deliverables.
+13. Possible blockers.
+
+Do not divide phases arbitrarily by feature count.
+
+The dependency graph must determine implementation order.
+
+For example, AI orchestration should not be fully implemented before tenant identity, data access and the required business data models are established.
+
+## 32. Implementation-Level Breakdown
+
+For every module, explain:
+
+- Its responsibility.
+- Its boundaries.
+- Its inputs.
+- Its outputs.
+- Its dependencies.
+- Its data ownership.
+- Its failure scenarios.
+- Its logging requirements.
+- Its testing strategy.
+
+Provide a suggested project directory structure.
+
+The structure should be practical and not unnecessarily fragmented.
+
+## 33. API and Event Contracts
+
+Identify the major APIs and internal events required.
+
+For each important API, provide:
+
+- Purpose.
+- Request structure.
+- Response structure.
+- Authentication.
+- Authorization.
+- Error handling.
+
+For events, define:
+
+- Event name.
+- Trigger.
+- Payload.
+- Idempotency requirements.
+- Consumer.
+- Retry behavior.
+
+Do not write the entire application code. Focus on contracts and architecture.
+
+## 34. Testing and Validation
+
+Design a testing strategy for:
+
+- Unit tests.
+- Integration tests.
+- Data ingestion tests.
+- AI retrieval tests.
+- Context management tests.
+- Metric calculation tests.
+- AI answer evaluation.
+- Tenant isolation tests.
+- Security tests.
+- Concurrency tests.
+- Load tests.
+
+Create a collection of known questions and expected answers to evaluate the AI continuously.
+
+Examples:
+
+- What is the total revenue this month?
+- Compare this month with last month.
+- Which products generated the highest revenue?
+- What is the average order value?
+- Why did revenue decrease?
+- What is our refund rate?
+- Which products are low on stock?
+
+The test suite should verify both numerical correctness and context handling.
+
+---
+
+# PART 10 — REQUIRED OUTPUT STRUCTURE
+
+Produce the final blueprint in the following order.
+
+### 1. Product and Technical Understanding
+
+Summarize the product, its scope and the important architectural assumptions.
+
+### 2. Architecture Decisions
+
+Explain the major architectural choices and why they are recommended.
+
+Include rejected alternatives where relevant.
+
+### 3. Complete High-Level System Architecture
+
+Provide clear Mermaid architecture diagrams.
+
+Show:
+
+- Frontend.
+- Backend.
+- Tenant management.
+- Integration layer.
+- Data ingestion.
+- Storage.
+- Analytics.
+- AI orchestration.
+- RAG.
+- Monitoring.
+- External providers.
+
+### 4. Complete AI Execution Architecture
+
+Provide the complete AI lifecycle, including conditional execution paths.
+
+Show how a user message travels from input to final response.
+
+### 5. AI Observability and Debugging Architecture
+
+This section deserves special attention.
+
+Include:
+
+- Execution chronology.
+- Stage states.
+- Trace identifiers.
+- Context inspection.
+- Retrieval inspection.
+- Prompt and model tracking.
+- Error codes.
+- Diagnostic dashboard.
+- Evaluation framework.
+
+### 6. Knowledge and Data Lifecycle
+
+Explain the separate lifecycles for:
+
+- Business documents.
+- Structured data.
+- Conversation memory.
+- Business context.
+- Embeddings.
+- Derived insights.
+
+### 7. Multi-Tenant Architecture
+
+Explain tenant creation, isolation, access management, multiple stores and security.
+
+### 8. Database Architecture
+
+Provide:
+
+- Entity relationships.
+- Core schemas.
+- Important indexes.
+- Tenant ownership.
+- Data synchronization.
+- Historical data strategy.
+
+### 9. AI and Model Strategy
+
+Explain RAG, memory, semantic analytics, model routing, tool calling and whether fine-tuning is necessary.
+
+### 10. API and Event Architecture
+
+List the major interfaces and contracts.
+
+### 11. Technology Stack
+
+Recommend specific technologies with reasoning.
+
+### 12. Security and Privacy Architecture
+
+Explain how sensitive business data is protected.
+
+### 13. Complete Implementation Roadmap
+
+Provide dependency-aware phases and module-level implementation tasks.
+
+### 14. Testing and Acceptance Criteria
+
+Define how we will know that each module works.
+
+### 15. Risk Register
+
+Identify technical, AI, security, operational and scalability risks.
+
+### 16. Final Development Checklist
+
+Provide an ordered checklist that can be followed during implementation.
+
+---
+
+# PART 11 — STRICT INSTRUCTIONS
+
+These instructions are extremely important.
+
+## A. Simplicity over unnecessary complexity
+
+We are building a product, not demonstrating architectural sophistication.
+
+Prefer:
+
+- Fewer components.
+- Clear module boundaries.
+- Reusable services.
+- Standardized contracts.
+- Deterministic workflows.
+- Centralized observability.
+- Managed infrastructure where appropriate.
+
+Do not introduce technologies merely because they are popular.
+
+Every component must have a clear reason to exist.
+
+## B. Design for AI-assisted development
+
+An AI coding agent will be heavily involved in implementation.
+
+Therefore:
+
+- Keep architecture easy to understand.
+- Establish explicit module responsibilities.
+- Avoid ambiguous ownership.
+- Define interfaces before implementation.
+- Maintain a single source of truth for schemas and metric definitions.
+- Make implementation tasks independently verifiable.
+- Provide explicit acceptance criteria.
+- Avoid unnecessary abstractions.
+- Avoid creating multiple competing sources of truth.
+
+The architecture must minimize the possibility of an AI coding agent introducing inconsistent implementations across modules.
+
+## C. Observability is mandatory
+
+Every important AI stage, ingestion process, retrieval operation and background job must be traceable.
+
+Never allow silent failures.
+
+Every important operation must have:
+
+- A status.
+- A timestamp.
+- A trace or correlation ID.
+- A defined failure condition.
+- A recovery strategy.
+
+## D. Do not start coding
+
+First produce the complete architecture and implementation blueprint.
+
+Do not generate application files or start implementation.
+
+Do not jump directly into phase-based coding instructions without explaining the architecture and dependencies.
+
+## E. Challenge our assumptions
+
+Do not blindly agree with the proposed architecture.
+
+Identify:
+
+- Unnecessary components.
+- Incorrect assumptions.
+- Missing features.
+- Architectural conflicts.
+- Security weaknesses.
+- Performance bottlenecks.
+- AI reliability risks.
+- Expensive infrastructure decisions.
+- Features that should be postponed.
+
+If a proposed feature is technically inappropriate, explain why and suggest a better approach.
+
+## F. Avoid overengineering
+
+We want a production-oriented architecture, but not enterprise complexity before it is needed.
+
+Differentiate:
+
+- What is mandatory for MVP.
+- What is needed before public production launch.
+- What is required only at scale.
+- What belongs in the long-term roadmap.
+
+## G. Make everything verifiable
+
+For every major recommendation, explain how we will validate that it works.
+
+Prefer explicit acceptance criteria over vague statements such as "implement robust context management."
+
+## H. Distinguish facts from assumptions
+
+If important product requirements or expected workloads are unknown:
+
+- State the assumption.
+- Explain why it matters.
+- Provide a reasonable initial recommendation.
+- Identify what must be validated later.
+
+Do not invent requirements or claim that an architecture guarantees something without explaining its actual controls and limitations.
+
+---
+
+# FINAL OBJECTIVE
+
+I want a complete, technically sound, optimized and implementation-ready blueprint.
+
+The most important thing is not to produce the largest architecture document.
+
+It is to produce the clearest architecture that allows an AI coding agent to build the product systematically, without creating unnecessary complexity or losing control over the AI's behavior.
+
+When implementation begins, I should be able to open an AI execution trace and understand exactly:
+
+- What the user asked.
+- What the system understood.
+- What business context it retrieved.
+- What documents or data it fetched.
+- What information reached the model.
+- Which tools it executed.
+- What evidence it obtained.
+- How the final response was generated.
+- Where something failed, if it failed.
+
+**Our objective is to build an AI system whose intelligence is not only useful but also observable, explainable, testable and maintainable.**
+
+Begin by analyzing the complete product requirements, identifying architectural decisions and dependencies, and then produce the full blueprint in the specified structure.

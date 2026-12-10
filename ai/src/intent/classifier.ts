@@ -37,6 +37,10 @@ export async function classifyIntent(
   const definitions = Object.entries(intentDescriptions)
     .map(([name, description]) => `- ${name}: ${description}`)
     .join('\n');
+  const indexedDocs = documents
+    .filter((document) => document.status === 'indexed')
+    .map((document) => `- ${document.name} (${document.fileType})`)
+    .join('\n');
 
   try {
     const result = await completeJson(config, intentSchema, [
@@ -47,7 +51,10 @@ export async function classifyIntent(
           'Return JSON only with keys: intent, factual, needsClarification, reason.',
           'factual is true when the message makes or requests a factual claim.',
           'Do not answer the request; only classify it.',
-          `Allowed intents:\n${definitions}`
+          'Use the indexed document list as context. If a question could plausibly be answered from an indexed document (even if phrased generally), prefer QUESTION_ANSWERING/DOCUMENT_RETRIEVAL over OUT_OF_SCOPE.',
+          'Use OUT_OF_SCOPE only when the request is clearly unrelated to the indexed documents or asks for general/world knowledge not contained in them.',
+          `Allowed intents:\n${definitions}`,
+          `Indexed documents:\n${indexedDocs || '- (none)'}`
         ].join('\n')
       },
       { role: 'user', content: understanding }

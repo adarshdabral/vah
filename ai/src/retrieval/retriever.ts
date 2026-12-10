@@ -15,7 +15,8 @@ export async function retrieve(
   store: DocumentStore,
   query: string,
   documentIds: string[] = [],
-  topK = config.RETRIEVAL_TOP_K
+  topK = config.RETRIEVAL_TOP_K,
+  similarityThreshold = config.SIMILARITY_THRESHOLD
 ): Promise<RetrievalResult> {
   const [queryVector] = await embedder.embed([query]);
   const allResults: RetrievedChunk[] = [];
@@ -47,7 +48,7 @@ export async function retrieve(
     if (!local) continue;
     valid.push({ ...candidate, metadata: { ...candidate.metadata, fullText: local.text } });
   }
-  const aboveThreshold = valid.filter((candidate) => candidate.score >= config.SIMILARITY_THRESHOLD);
+  const aboveThreshold = valid.filter((candidate) => candidate.score >= similarityThreshold);
 
   return { candidates: valid, aboveThreshold };
 }

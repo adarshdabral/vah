@@ -1,6 +1,6 @@
 import type { Config } from '../config.js';
 import { buildGenerationMessages, type SourceMap } from '../context/builder.js';
-import { streamText } from '../llm/ollama-client.js';
+import { streamText, type GenerationOptions } from '../llm/ollama-client.js';
 import type { RetrievedChunk } from '../vector/pinecone-client.js';
 import type { EmitEvent, SourceReference } from '../types.js';
 
@@ -24,13 +24,15 @@ export async function generateAnswer(
   referenceText: string | null,
   emit: EmitEvent,
   signal?: AbortSignal,
-  fetchImpl: typeof fetch = fetch
+  fetchImpl: typeof fetch = fetch,
+  options: GenerationOptions = {}
 ): Promise<string> {
   return streamText(
     config,
     buildGenerationMessages(question, labelled, referenceText),
     emit,
     signal,
-    fetchImpl
+    fetchImpl,
+    options
   );
 }

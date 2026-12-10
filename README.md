@@ -45,7 +45,7 @@ The browser talks only to the backend. It never contacts Ollama, Pinecone, or AI
 
 1. Copy `ai/.env.example` to `ai/.env` and `backend/.env.example` to `backend/.env`.
 2. Set the same `AI_ENGINE_TOKEN` in both files. Set `PINECONE_API_KEY`, `PINECONE_CLOUD`, `PINECONE_REGION`, and `PINECONE_INDEX_HOST` in `ai/.env`. Never commit real `.env` files.
-3. Put `.txt`, `.pdf`, or `.docx` files in `documents/`.
+3. Put `.txt`, `.pdf`, `.docx`, or `.xlsx` files in `documents/`.
 4. Start all three services in separate terminals:
 
 ```bash
@@ -54,7 +54,7 @@ npm run dev:backend    # http://127.0.0.1:4000
 npm run dev:frontend   # http://127.0.0.1:5500
 ```
 
-5. Index the documents (explicit; startup does not re-ingest):
+5. Documents are auto-ingested on AI Engine startup and polled for changes (checksum-based; unchanged files are skipped). You can also trigger a manual sync:
 
 ```bash
 curl -X POST http://127.0.0.1:4000/api/documents/sync -H 'Content-Type: application/json' -d '{}'

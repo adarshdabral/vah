@@ -11,7 +11,7 @@ const historySchema = z.object({
 
 const chatSchema = z.object({
   message: z.string().min(1).max(8000),
-  history: z.array(historySchema).max(40).default([]),
+  history: z.array(historySchema).max(200).default([]),
   requestId: z.string().regex(/^[A-Za-z0-9._-]{1,128}$/).optional()
 });
 
@@ -44,7 +44,7 @@ export function createChatRouter(runtime: Runtime) {
     try {
       const result = await runtime.orchestrator.run({
         message: parsed.data.message,
-        history: parsed.data.history,
+        history: parsed.data.history.slice(-40),
         requestId: parsed.data.requestId ?? req.requestId,
         emit,
         signal: controller.signal

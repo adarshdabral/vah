@@ -8,62 +8,148 @@
   </head>
   <body>
     <div class="app-shell">
-      <header class="topbar">
-        <div class="brand">
-          <span class="brand-mark" aria-hidden="true">K</span>
-          <div>
-            <h1>Knowledgebase AI</h1>
-            <p class="brand-subtitle">Answers grounded only in your indexed documents</p>
-          </div>
+      <aside class="sidebar" aria-label="Chat history">
+        <div class="sidebar-header">
+          <div class="sidebar-title">Chats</div>
+          <button id="new-chat" class="button button--ghost sidebar-new" type="button">+ New chat</button>
         </div>
-        <div class="topbar-actions">
-          <div id="status" class="status status--checking" role="status">
-            <span class="status-dot" aria-hidden="true"></span>
-            <span id="status-text">Checking services…</span>
-          </div>
-          <span id="document-count" class="document-count" title="Indexed documents"></span>
-          <button id="new-chat" class="button button--ghost" type="button">New chat</button>
+        <div id="history-list" class="history-list" aria-live="polite">
+          <p id="history-empty" class="history-empty">No past chats yet.</p>
         </div>
-      </header>
-
-      <div id="banner" class="banner" hidden role="alert">
-        <span id="banner-text"></span>
-        <button id="banner-retry" class="button button--link" type="button">Retry</button>
-      </div>
-
-      <main class="chat" aria-label="Chat">
-        <div id="messages" class="messages" role="log" aria-live="polite" aria-relevant="additions text">
-          <section id="empty-state" class="empty-state">
-            <div class="empty-icon" aria-hidden="true">✦</div>
-            <h2>Ask your knowledgebase</h2>
-            <p>I can only use information from the documents in <code>documents/</code>. If the answer is not there, I will say so.</p>
-            <div class="suggestions">
-              <button class="suggestion" type="button" data-suggestion="What are the eligibility requirements?">What are the eligibility requirements?</button>
-              <button class="suggestion" type="button" data-suggestion="Summarize the whole document">Summarize the whole document</button>
-              <button class="suggestion" type="button" data-suggestion="Compare the documents and identify conflicts">Compare the documents and identify conflicts</button>
-            </div>
-          </section>
-        </div>
-      </main>
-
-      <footer class="composer-wrap">
-        <form id="composer" class="composer" autocomplete="off">
-          <label class="sr-only" for="message-input">Message</label>
-          <textarea
-            id="message-input"
-            class="composer-input"
-            rows="1"
-            maxlength="8000"
-            placeholder="Ask a question about your documents…"
-            aria-label="Message"
-          ></textarea>
-          <button id="send-button" class="button button--primary" type="submit">
-            <span id="send-label">Send</span>
+        <div class="sidebar-footer">
+          <button id="open-settings" class="settings-link" type="button" aria-haspopup="dialog">
+            <span aria-hidden="true">⚙</span>
+            <span>Settings</span>
           </button>
-          <button id="stop-button" class="button button--danger" type="button" hidden>Stop</button>
-        </form>
-        <p class="composer-hint">Enter to send · Shift+Enter for a new line · <span class="grounded-badge">Knowledgebase-only</span></p>
-      </footer>
+        </div>
+      </aside>
+
+      <div class="main-pane">
+        <header class="topbar">
+          <div class="brand">
+            <span class="brand-mark" aria-hidden="true">K</span>
+            <div>
+              <h1>Knowledgebase AI</h1>
+              <p class="brand-subtitle">Answers grounded only in your indexed documents</p>
+            </div>
+          </div>
+          <div class="topbar-actions">
+            <div id="status" class="status status--checking" role="status">
+              <span class="status-dot" aria-hidden="true"></span>
+              <span id="status-text">Checking services…</span>
+            </div>
+            <span id="document-count" class="document-count" title="Indexed documents"></span>
+          </div>
+        </header>
+
+        <div id="banner" class="banner" hidden role="alert">
+          <span id="banner-text"></span>
+          <button id="banner-retry" class="button button--link" type="button">Retry</button>
+        </div>
+
+        <main class="chat" aria-label="Chat">
+          <div id="messages" class="messages" role="log" aria-live="polite" aria-relevant="additions text">
+            <section id="empty-state" class="empty-state">
+              <div class="empty-icon" aria-hidden="true">✦</div>
+              <h2>Ask your knowledgebase</h2>
+              <p>I can only use information from the documents in <code>documents/</code>. If the answer is not there, I will say so.</p>
+              <div class="suggestions">
+                <button class="suggestion" type="button" data-suggestion="What are the eligibility requirements?">What are the eligibility requirements?</button>
+                <button class="suggestion" type="button" data-suggestion="Summarize the whole document">Summarize the whole document</button>
+                <button class="suggestion" type="button" data-suggestion="Compare the documents and identify conflicts">Compare the documents and identify conflicts</button>
+              </div>
+            </section>
+          </div>
+        </main>
+
+        <footer class="composer-wrap">
+          <form id="composer" class="composer" autocomplete="off">
+            <label class="sr-only" for="message-input">Message</label>
+            <textarea
+              id="message-input"
+              class="composer-input"
+              rows="1"
+              maxlength="8000"
+              placeholder="Ask a question about your documents…"
+              aria-label="Message"
+            ></textarea>
+            <button id="send-button" class="button button--primary" type="submit">
+              <span id="send-label">Send</span>
+            </button>
+            <button id="stop-button" class="button button--danger" type="button" hidden>Stop</button>
+          </form>
+          <p class="composer-hint">Enter to send · Shift+Enter for a new line · <span class="grounded-badge">Knowledgebase-only</span></p>
+        </footer>
+      </div>
+    </div>
+
+    <div id="settings-modal" class="modal" hidden>
+      <div class="modal-backdrop" id="settings-backdrop"></div>
+      <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+        <div class="modal-header">
+          <div>
+            <h2 id="settings-title">Settings</h2>
+            <p class="modal-subtitle">Manage knowledge base and model parameters.</p>
+          </div>
+          <button id="close-settings" class="button button--ghost" type="button">Close</button>
+        </div>
+
+        <div class="settings-section">
+          <div class="section-head">
+            <div>
+              <h3>Knowledge base</h3>
+              <p class="section-copy">Upload supported files (.pdf, .md, .txt, .docx, .xlsx) or remove indexed documents.</p>
+            </div>
+            <div class="section-actions">
+              <label class="button button--primary upload-label" for="kb-upload">Add document</label>
+              <input id="kb-upload" type="file" accept=".pdf,.md,.txt,.docx,.xlsx" hidden />
+              <button id="kb-sync" class="button button--ghost" type="button">Sync</button>
+            </div>
+          </div>
+          <div id="kb-status" class="settings-status" aria-live="polite"></div>
+          <div id="kb-list" class="kb-list"></div>
+        </div>
+
+        <div class="settings-section">
+          <div class="section-head">
+            <div>
+              <h3>Model & retrieval</h3>
+              <p class="section-copy">Lower temperature is more deterministic. Evidence/grounding checks remain enforced.</p>
+            </div>
+            <div class="section-actions">
+              <button id="settings-reset" class="button button--ghost" type="button">Reset defaults</button>
+              <button id="settings-save" class="button button--primary" type="button">Save</button>
+            </div>
+          </div>
+          <div id="settings-status" class="settings-status" aria-live="polite"></div>
+          <div class="settings-grid">
+            <label class="field">
+              <span>Temperature <small>(0–1)</small></span>
+              <input id="setting-temperature" type="number" min="0" max="1" step="0.05" />
+            </label>
+            <label class="field">
+              <span>Top P <small>(0–1)</small></span>
+              <input id="setting-topP" type="number" min="0" max="1" step="0.05" />
+            </label>
+            <label class="field">
+              <span>Max tokens <small>(128–8192)</small></span>
+              <input id="setting-numPredict" type="number" min="128" max="8192" step="64" />
+            </label>
+            <label class="field">
+              <span>Retrieval top K <small>(1–20)</small></span>
+              <input id="setting-retrievalTopK" type="number" min="1" max="20" step="1" />
+            </label>
+            <label class="field">
+              <span>Similarity threshold <small>(0–1)</small></span>
+              <input id="setting-similarityThreshold" type="number" min="0" max="1" step="0.01" />
+            </label>
+            <label class="field field--checkbox">
+              <input id="setting-strictGrounding" type="checkbox" />
+              <span>Strict grounding (recommended)</span>
+            </label>
+          </div>
+        </div>
+      </div>
     </div>
 
     <script src="/vendor/marked.umd.js"></script>

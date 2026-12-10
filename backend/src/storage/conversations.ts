@@ -18,6 +18,11 @@ export type ConversationSession = {
   updatedAt: string;
 };
 
+export type ConversationSummary = ConversationSession & {
+  title: string;
+  messageCount: number;
+};
+
 type MessageRow = {
   id: string;
   session_id: string;
@@ -74,6 +79,11 @@ export class ConversationStore {
 
       CREATE INDEX IF NOT EXISTS idx_messages_session ON messages(session_id, created_at);
     `);
+
+    const cols = this.db.prepare(`PRAGMA table_info(sessions)`).all() as Array<{ name: string }>;
+    if (!cols.some((col) => col.name === 'title')) {
+      this.db.exec(`ALTER TABLE sessions ADD COLUMN title TEXT`);
+    }
   }
 
   ensureSession(sessionId?: string): ConversationSession {
@@ -88,9 +98,31 @@ export class ConversationStore {
     return { id, createdAt: timestamp, updatedAt: timestamp };
   }
 
-  listSessions(): ConversationSession[] {
-    const rows = this.db.prepare('SELECT * FROM sessions ORDER BY updated_at DESC').all() as SessionRow[];
-    return rows.map((row) => ({ id: row.id, createdAt: row.created_at, updatedAt: row.updated_at }));
+  listSessions(): ConversationSummary[] {
+    const rows = this.db.prepare(`
+      SELECT s.id, s.created_at, s.updated_at, s.title AS custom_title,
+        (SELECT content FROM messages m WHERE m.session_id = s.id AND m.role = 'user' ORDER BY m.created_at, m.rowid LIMIT 1) AS first_message,
+        (SELECT COUNT(*) FROM messages m WHERE m.session_id = s.id) AS message_count
+      FROM sessions s
+      ORDER BY s.updated_at DESC
+      LIMIT 50
+    `).all() as Array<SessionRow & { custom_title: string | null; first_message: string | null; message_count: number }>;
+    return rows.map((row) => ({
+      id: row.id,
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+      title: ((row.custom_title ?? row.first_message) ?? '').replace(/\s+/g, ' ').trim().slice(0, 80) || 'New chat',
+      messageCount: row.message_count
+    }));
+  }
+
+  renameSession(sessionId: string, title: string): ConversationSession | null {
+    const existing = this.db.prepare('SELECT * FROM sessions WHERE id = ?').get(sessionId) as SessionRow | undefined;
+    if (!existing) return null;
+    const now = new Date().toISOString();
+    const nextTitle = title.replace(/\s+/g, ' ').trim().slice(0, 80);
+    this.db.prepare('UPDATE sessions SET title = ?, updated_at = ? WHERE id = ?').run(nextTitle || null, now, sessionId);
+    return { id: existing.id, createdAt: existing.created_at, updatedAt: now };
   }
 
   deleteSession(sessionId: string): void {
