@@ -76,7 +76,23 @@ The app uses only the dedicated index `knowledge-ai` (`aws` / `us-east-1`, host 
 
 ## D019 — Retrieval defaults · VERIFIED
 
-Chunk size 1000 characters, overlap 150, `RETRIEVAL_TOP_K=8`, `SIMILARITY_THRESHOLD=0.65`, cosine metric. **Why:** experimentally reasonable starting values exposed as environment variables. **Trade-off:** not a calibrated probability; the similarity threshold is a candidate filter, never proof of sufficiency.
+Chunk size 1000 characters, overlap 150, `RETRIEVAL_TOP_K=8`, `SIMILARITY_THRESHOLD=0.5`, cosine metric. **Why:** experimentally reasonable starting values exposed as environment variables; 0.5 is calibrated for `nomic-embed-text`, where relevant passages typically score 0.5–0.7 and unrelated ones 0.4–0.48. **Trade-off:** not a calibrated probability; the similarity threshold is a candidate filter, never proof of sufficiency.
+
+## D040 — Similarity threshold recalibrated to 0.5 · VERIFIED
+
+The default `similarityThreshold` (config and stored app settings) is now `0.5`. **Why:** measured against the live 768-dimension `nomic-embed-text` index, on-topic queries scored ~0.52–0.71 while unrelated questions scored ~0.40–0.48. The previous `0.65` gate discarded valid spreadsheet evidence, so questions like "list the product names" or "is there a Product Name column" abstained even though the column was indexed. The remaining lexical coverage check in `evaluateEvidence` still rejects empty/low-overlap evidence, so lowering the score gate does not bypass grounding. **Trade-off:** borderline off-topic queries in the 0.48–0.5 band remain rejected; this is intentional to avoid answering from weakly related chunks.
+
+## D041 — Business metrics are computed deterministically from persisted rows · VERIFIED
+
+Spreadsheet rows are stored in `datasets`/`dataset_rows` and every business number is computed by `ai/src/analytics/engine.ts` using fixed arithmetic over those rows. The LLM only plans a read-only query (as a fallback) or explains pre-computed evidence; it never sees raw rows or calculates a metric. **Why:** an LLM must never invent or estimate revenue, profit, counts or rankings. **Trade-off:** analytics is limited to shapes the engine supports (grouped aggregates over one dataset, first non-empty sheet) rather than arbitrary SQL.
+
+## D042 — Analytics questions reuse `QUESTION_ANSWERING` and a synthetic cited source · VERIFIED
+
+Analytics detection requires both a business term and an analytics cue (ranking, total, average, breakdown, trend), then bypasses the vector similarity gate and builds a synthetic source from the computed results. The answer is grounded against that source and must cite `[S#]`. **Why:** numeric questions should be answered from exact computed evidence rather than loosely similar chunks, while keeping the existing citation/grounding pipeline. **Trade-off:** the synthetic source has no page number and is labelled with the dataset name only; non-analytics knowledge questions continue through normal RAG.
+
+## D043 — Strategy evidence includes a deterministic analytics digest · VERIFIED
+
+Strategy generation prepends a digest of verified KPIs, category/product rankings, monthly trends and detected insights as a citable chunk. The digest labels AI suggestions separately from verified findings. **Why:** recommendations should cite real computed numbers without letting the model manufacture metrics. **Trade-off:** the digest can dominate the evidence window for small knowledge bases; it is only added when a dataset with financial columns exists.
 
 ## D020 — TypeScript 5.9.x · VERIFIED
 
@@ -125,6 +141,30 @@ All design docs except the root `README.md` live in `docs/`. **Why:** keep the p
 ## D031 — Stream failure is explicit, not silent · VERIFIED
 
 Backend proxying validates every upstream line. Invalid NDJSON becomes an `error` event with `INVALID_NDJSON`, and upstream failures are converted into structured errors rather than being forwarded verbatim. **Why:** the frontend must not render malformed or secret-bearing upstream text as a model answer. **Trade-off:** a partially generated answer may remain visible before the error marker.
+
+## D039 — Dashboard file folders group uploads by file type · VERIFIED
+
+The dashboard groups uploaded files into stable folders — `spreadsheets` (CSV/XLSX), `pdf`, `word` (DOCX), `text` (TXT), and an `other` catch-all — and reports per-folder and per-file analytics (`chunks`, `bytes`, `status`, `shareOfFolder`). **Why:** uploads live flat in `documents/`, so the user-visible "folder" is a logical view of indexed files rather than a filesystem path. **Trade-off:** a file whose type changes moves folders on re-index; soft-deleted rows are excluded from folders and document totals even though the SQLite row is retained for audit.
+
+## D038 — Analytics reads Pinecone stats plus persisted records · VERIFIED
+
+`GET /api/analytics` takes vector counts from Pinecone `describeIndexStats()` and every category count from SQLite (`documents`, `business_profile`, `business_memory`, `business_strategies`). Categories are fixed (`sourceType`, `fileType`, `documentStatus`, `memoryCategory`, `memoryStatus`, `strategyCategory`) and returned in a stable order even when empty. **Why:** the user asked for analytics "based on Pinecone indexed data", and Pinecone exposes index-level record counts but not structured category breakdowns without scanning vector metadata. **Trade-off:** category counts describe the records that produced the vectors, and a transient Pinecone/SQLite mismatch can appear while indexing lags; the endpoint surfaces both `pinecone.totalRecordCount` and `indexedKnowledgeChunks` rather than hiding it.
+
+## D034 — Business profile and memories are virtual documents · VERIFIED
+
+Profile and memory knowledge reuse the existing `documents`/`chunks` tables and Pinecone pipeline via `source_type = 'business_profile' | 'business_memory'`. Full file sync and the uploaded-file manager operate only on `source_type = 'file'`. **Why:** preserves one RAG/vector path and prevents a file sync from deleting business context. **Trade-off:** every query must distinguish files from virtual knowledge; legacy vectors without the field default to files.
+
+## D035 — Only validated active memories are indexed · VERIFIED
+
+Extraction accepts only user-message evidence, stores candidates/conflicts for review, and indexes only `active` memories. Corrections supersede and de-index the previous memory. **Why:** assistant speculation must never become a customer-facing fact. **Trade-off:** some useful memories stay inactive until a human approves them.
+
+## D036 — Strategy generation is separate and honesty-first · VERIFIED
+
+Strategies are generated on demand, require retrieved evidence, validate structured JSON and numeric claims against source text, and persist an `insufficient` result with missing information when evidence is weak. **Why:** a plausible-sounding recommendation without traceable evidence would violate the grounding rule and could imply guaranteed outcomes. **Trade-off:** users sometimes receive an insufficient-data response instead of a strategy.
+
+## D037 — Dashboard reports persisted state only · VERIFIED
+
+The dashboard combines AI Engine counts with backend conversation stats and performs no estimation. AI Engine failures propagate as upstream errors. **Why:** an admin view that invents or smooths over missing data would be misleading. **Trade-off:** incomplete onboarding shows zeros rather than guidance derived from guesses; the UI adds explicit next-step copy instead.
 
 ## D033 — Frontend dev server proxies API and health · VERIFIED
 

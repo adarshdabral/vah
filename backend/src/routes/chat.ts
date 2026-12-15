@@ -1,6 +1,7 @@
 import { Router, type Request, type Response } from 'express';
 import { z } from 'zod';
 import { streamChat } from '../clients/ai-engine.js';
+import { triggerMemoryAnalysis } from '../clients/memory.js';
 import type { Config } from '../config.js';
 import { AppError } from '../errors.js';
 import type { ConversationStore } from '../storage/conversations.js';
@@ -111,7 +112,18 @@ export function createChatRouter(config: Config, store: ConversationStore) {
       }
 
       if (result.completion && typeof result.completion.answer === 'string') {
-        store.appendMessage(session.id, 'assistant', result.completion.answer, result.completion.sources ?? []);
+        const assistantMessage = store.appendMessage(
+          session.id,
+          'assistant',
+          result.completion.answer,
+          result.completion.sources ?? []
+        );
+        // Fire-and-forget: memory extraction is serialized in the AI Engine and
+        // must never delay or fail this chat response.
+        const memoryMessages = store.getMessages(session.id)
+          .slice(-12)
+          .map((message) => ({ id: message.id, role: message.role, content: message.content }));
+        triggerMemoryAnalysis(config, session.id, assistantMessage.id, memoryMessages);
       }
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Chat request failed';

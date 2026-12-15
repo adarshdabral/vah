@@ -22,6 +22,7 @@ export type SourceReference = {
   chunkId: string;
   excerpt: string;
   score: number;
+  sourceType?: 'file' | 'business_profile' | 'business_memory';
 };
 
 export type AbstentionReason =

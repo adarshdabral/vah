@@ -25,7 +25,7 @@ export function createHealthRouter(runtime: Runtime, checkOllama: () => Promise<
       embeddingModel: runtime.config.OLLAMA_EMBEDDING_MODEL,
       embeddingDimension: null,
       documentsDir: runtime.config.DOCUMENTS_DIR,
-      indexedDocuments: runtime.store.listDocuments().filter((document) => document.status === 'indexed').length
+      indexedDocuments: runtime.store.listFileDocuments().filter((document) => document.status === 'indexed').length
     }));
   });
 

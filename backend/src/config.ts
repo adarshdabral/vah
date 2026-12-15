@@ -30,7 +30,8 @@ const envSchema = z.object({
   AI_ENGINE_URL: urlString.default('http://127.0.0.1:5000'),
   AI_ENGINE_TOKEN: z.string().default(''),
   AI_REQUEST_TIMEOUT_MS: z.coerce.number().int().positive().default(120000),
-  STORAGE_DB_PATH: z.string().min(1).default('storage/conversations.sqlite')
+  STORAGE_DB_PATH: z.string().min(1).default('storage/conversations.sqlite'),
+  MEMORY_EXTRACTION_ENABLED: z.enum(['true', 'false']).default('true').transform((value) => value === 'true')
 });
 
 export type Config = z.infer<typeof envSchema>;

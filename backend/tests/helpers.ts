@@ -10,6 +10,7 @@ export function makeConfig(overrides: Partial<Config> = {}): Config {
     AI_ENGINE_TOKEN: 'test-token',
     AI_REQUEST_TIMEOUT_MS: 30000,
     STORAGE_DB_PATH: ':memory:',
+    MEMORY_EXTRACTION_ENABLED: false,
     ...overrides
   };
 }

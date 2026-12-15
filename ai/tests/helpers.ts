@@ -24,7 +24,7 @@ export function makeConfig(overrides: Partial<Config> = {}): Config {
     CHUNK_SIZE: 1000,
     CHUNK_OVERLAP: 150,
     RETRIEVAL_TOP_K: 8,
-    SIMILARITY_THRESHOLD: 0.65,
+    SIMILARITY_THRESHOLD: 0.5,
     EMBEDDING_BATCH_SIZE: 32,
     SUMMARIZATION_BATCH_CHARS: 12000,
     ...overrides
@@ -65,6 +65,13 @@ export function fakeVectorStore(): VectorStore {
     },
     async dimension(): Promise<number> {
       return 768;
+    },
+    async stats() {
+      return {
+        totalRecordCount: stored.size,
+        dimension: 768,
+        namespaces: stored.size > 0 ? { __default__: { recordCount: stored.size } } : {}
+      };
     }
   };
 }

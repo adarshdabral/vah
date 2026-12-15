@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { buildGenerationMessages, sourceText } from '../src/context/builder.js';
+import { buildGenerationMessages, buildSources, sourceKindLabel, sourceText } from '../src/context/builder.js';
+import { toSourceReferences } from '../src/response/generator.js';
 import { extractEntities } from '../src/entities/extractor.js';
 import { buildUnderstanding, normalizeMessage, selectHistory } from '../src/understanding/context.js';
 import type { RetrievedChunk } from '../src/vector/pinecone-client.js';
@@ -91,6 +92,73 @@ describe('conversation understanding', () => {
     };
     const messages = buildGenerationMessages('question', [chunk], null);
     expect(messages[0].content).toContain('Only these citation markers are valid: S1.');
+  });
+
+  it('labels uploaded files, business profile and memories as distinct sources', () => {
+    const makeChunk = (
+      id: string,
+      sourceType: 'file' | 'business_profile' | 'business_memory',
+      documentName: string
+    ): RetrievedChunk => ({
+      id,
+      score: 0.9,
+      metadata: {
+        documentId: sourceType === 'file' ? 'doc-1' : id,
+        documentName,
+        fileType: sourceType === 'file' ? 'txt' : 'business',
+        sourceType,
+        chunkId: id,
+        chunkIndex: 0,
+        pageNumber: -1,
+        checksum: 'abc',
+        embeddingModel: 'nomic-embed-text',
+        excerpt: `${sourceType} evidence`,
+        fullText: `${sourceType} evidence`
+      }
+    });
+
+    const chunks = [
+      makeChunk('doc-1:0', 'file', 'policy.txt'),
+      makeChunk('business-profile:0', 'business_profile', 'Business profile'),
+      makeChunk('business-memory:1:0', 'business_memory', 'Business memory')
+    ];
+
+    expect(chunks.map(sourceKindLabel)).toEqual(['Uploaded document', 'Business profile', 'Business memory']);
+
+    const messages = buildGenerationMessages('What do we know?', chunks, null);
+    const sourceBlock = messages[1].content;
+    expect(sourceBlock).toContain('<source id="S1" kind="Uploaded document"');
+    expect(sourceBlock).toContain('<source id="S2" kind="Business profile"');
+    expect(sourceBlock).toContain('<source id="S3" kind="Business memory"');
+
+    const { sources, labelled } = buildSources(chunks);
+    const references = toSourceReferences(labelled, sources);
+    expect(references.map((reference) => reference.sourceType)).toEqual([
+      'file',
+      'business_profile',
+      'business_memory'
+    ]);
+  });
+
+  it('treats legacy vectors without a source type as uploaded files', () => {
+    const legacy: RetrievedChunk = {
+      id: 'legacy:0',
+      score: 0.8,
+      metadata: {
+        documentId: 'legacy',
+        documentName: 'legacy.pdf',
+        fileType: 'pdf',
+        chunkId: 'legacy:0',
+        chunkIndex: 0,
+        pageNumber: -1,
+        checksum: 'abc',
+        embeddingModel: 'nomic-embed-text',
+        excerpt: 'legacy evidence'
+      }
+    };
+    expect(sourceKindLabel(legacy)).toBe('Uploaded document');
+    const { sources, labelled } = buildSources([legacy]);
+    expect(toSourceReferences(labelled, sources)[0].sourceType).toBe('file');
   });
 
   it('includes resolved context and indexed document names', () => {

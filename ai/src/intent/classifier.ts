@@ -47,7 +47,7 @@ export async function classifyIntent(
       {
         role: 'system',
         content: [
-          'You classify user requests for a document-only assistant.',
+          'You classify user requests for a knowledge assistant that answers from uploaded documents, a business profile, and validated business memories.',
           'Return JSON only with keys: intent, factual, needsClarification, reason.',
           'factual is true when the message makes or requests a factual claim.',
           'Do not answer the request; only classify it.',

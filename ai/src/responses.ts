@@ -6,6 +6,9 @@ export type ErrorCode =
   | 'UPSTREAM_TIMEOUT'
   | 'UPSTREAM_ERROR'
   | 'INGESTION_ERROR'
+  | 'NO_DATASETS'
+  | 'DATASET_NOT_FOUND'
+  | 'INVALID_ANALYTICS_QUERY'
   | 'INTERNAL_ERROR';
 
 export type ApiError = {

@@ -27,6 +27,7 @@ CREATE TABLE documents (
   relative_path  TEXT NOT NULL UNIQUE,
   name           TEXT NOT NULL,
   file_type      TEXT NOT NULL,
+  source_type    TEXT NOT NULL DEFAULT 'file', -- file | business_profile | business_memory
   checksum       TEXT NOT NULL,
   size           INTEGER NOT NULL,
   status         TEXT NOT NULL,       -- DocumentStatus
@@ -55,6 +56,98 @@ CREATE INDEX idx_chunks_document ON chunks(document_id, chunk_index);
 
 Pragmas: `journal_mode = WAL` and `foreign_keys = ON`, so the `ON DELETE CASCADE` is enforced for `chunks`.
 
+`source_type` distinguishes uploaded files from virtual knowledge. The business profile is stored as the virtual document `business-profile`; each indexed active memory is stored as a `business_memory` document. Full document sync only discovers/deletes rows with `source_type = 'file'`, so virtual knowledge survives a file sync. Listing, detail and delete routes for documents also filter to files.
+
+Additional tables in the same DB:
+
+```sql
+CREATE TABLE settings (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE business_profile (
+  id TEXT PRIMARY KEY,
+  data_json TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  version INTEGER NOT NULL
+);
+
+CREATE TABLE business_memory (
+  id TEXT PRIMARY KEY,
+  category TEXT NOT NULL,
+  memory_type TEXT NOT NULL,
+  statement TEXT NOT NULL,
+  normalized_statement TEXT NOT NULL,
+  status TEXT NOT NULL,
+  confidence REAL NOT NULL,
+  source_conversation_id TEXT NOT NULL,
+  source_message_ids_json TEXT NOT NULL,
+  evidence_json TEXT NOT NULL,
+  supersedes_id TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  version INTEGER NOT NULL
+);
+
+CREATE TABLE business_strategies (
+  id TEXT PRIMARY KEY,
+  category TEXT NOT NULL,
+  title TEXT NOT NULL,
+  problem_opportunity TEXT NOT NULL,
+  evidence_json TEXT NOT NULL,
+  reasoning TEXT NOT NULL,
+  actions_json TEXT NOT NULL,
+  expected_outcome TEXT NOT NULL,
+  priority TEXT NOT NULL,
+  risks_json TEXT NOT NULL,
+  assumptions_json TEXT NOT NULL,
+  success_metrics_json TEXT NOT NULL,
+  missing_information_json TEXT NOT NULL DEFAULT '[]',
+  evidence_status TEXT NOT NULL,
+  source_refs_json TEXT NOT NULL,
+  model TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE memory_extraction_runs (
+  id TEXT PRIMARY KEY,
+  conversation_id TEXT NOT NULL,
+  assistant_message_id TEXT NOT NULL UNIQUE,
+  status TEXT NOT NULL,
+  error TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE datasets (
+  document_id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  file_type TEXT NOT NULL,
+  sheet_name TEXT NOT NULL,
+  row_count INTEGER NOT NULL,
+  columns_json TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  FOREIGN KEY (document_id) REFERENCES documents(id) ON DELETE CASCADE
+);
+
+CREATE TABLE dataset_rows (
+  document_id TEXT NOT NULL,
+  row_index INTEGER NOT NULL,
+  data_json TEXT NOT NULL,
+  PRIMARY KEY (document_id, row_index),
+  FOREIGN KEY (document_id) REFERENCES documents(id) ON DELETE CASCADE
+);
+
+CREATE INDEX idx_dataset_rows_document ON dataset_rows(document_id, row_index);
+```
+
+`datasets` stores the typed column schema and metadata for the first non-empty sheet of each CSV/XLSX; `dataset_rows` stores one JSON object per row, ordered by `row_index`. Both cascade from the owning document, so deleting a document removes its structured analytics data. The deterministic analytics engine reads only these tables.
+
+Only `active` business memories are indexed into Pinecone. Candidate, conflict, rejected, superseded and deleted rows remain review history and are not retrievable. `memory_extraction_runs.assistant_message_id` is unique, making repeated analysis of the same assistant message idempotent.
+
 ### 2.2 Types in code
 
 - `DocumentStatus = 'discovered' | 'processing' | 'indexed' | 'failed' | 'deleted'`.
@@ -76,13 +169,24 @@ These IDs are deterministic, so re-syncing a file produces the same IDs and the 
 | --- | --- | --- |
 | `getDocument(id)` | `SELECT * FROM documents WHERE id = ?` | Returns `DocumentRecord` or `null`. |
 | `getDocumentByPath(relativePath)` | `SELECT * FROM documents WHERE relative_path = ?` | Unique constraint guarantees one row. |
-| `listDocuments()` | `SELECT * FROM documents ORDER BY name` | Used by document routes, health (`indexedDocuments`), orchestrator, and multi-doc target selection. |
-| `saveDocument(record)` | `INSERT … ON CONFLICT(id) DO UPDATE SET …` | Upsert; `discovered_at` is intentionally **not** updated on conflict (the pipeline preserves it explicitly). |
+| `listDocuments()` | `SELECT * FROM documents ORDER BY name` | Includes virtual knowledge; used where business-aware behaviour needs all indexed sources. |
+| `listFileDocuments()` | `SELECT * FROM documents WHERE source_type = 'file' ORDER BY name` | Used by document routes, health (`indexedDocuments`), summarisation, multi-doc selection and full sync. |
+| `getDocumentByChecksum(checksum)` | Checksum lookup restricted to `source_type = 'file'` | Backs duplicate-upload detection. |
+| `saveDocument(record)` | `INSERT … ON CONFLICT(id) DO UPDATE SET …` | Upsert; `discovered_at` is intentionally **not** updated on conflict (the pipeline preserves it explicitly). Profile and memory indexing use the same method. |
+| `get/save/clearBusinessProfile()` | Single-row `business_profile` operations | Profile data is merged by the route before saving. |
+| `list/get/saveMemory()` | `business_memory` CRUD with status/category filters | Statements are normalized for exact dedupe. |
+| `list/get/save/deleteStrategy()` | `business_strategies` CRUD | `missing_information_json` persists the insufficient-evidence list. |
+| `get/saveMemoryRun()` | `memory_extraction_runs` upsert by assistant message | Idempotency guard for asynchronous analysis. |
 | `getChunks(documentId)` | `SELECT * FROM chunks WHERE document_id = ? ORDER BY chunk_index` | Used by summarization and `findReferenceChunk`. |
 | `getChunksByIds(ids)` | `SELECT * FROM chunks WHERE chunk_id IN (?,…)` | Dynamic placeholders; returns `[]` for empty input. Used by `retriever.ts` to hydrate full text. |
 | `replaceChunks(chunks)` | Transaction: `DELETE FROM chunks WHERE document_id = ?` then insert all rows | Assumes all chunks belong to one document (uses `chunks[0].documentId`). No-op for empty input. |
 | `deleteChunks(documentId)` | `DELETE FROM chunks WHERE document_id = ?` | Used on delete/soft-delete. |
-| `deleteDocument(id)` | Transaction: delete chunks then delete document | Hard delete; not used by the normal lifecycle (routes use soft delete). |
+| `deleteDocument(id)` | Transaction: delete chunks then delete document | Hard delete; not used by the normal lifecycle (routes use soft delete). `datasets`/`dataset_rows` cascade with the document. |
+| `saveDataset(record)` | Upsert `datasets` by `document_id` | Writes metadata and the typed column schema after parsing. |
+| `replaceDatasetRows(documentId, rows)` | Transaction: delete existing rows then insert numbered JSON rows | Refreshes rows on re-index/backfill and updates `row_count`. |
+| `getDataset(id)`, `listDatasets()` | Select dataset metadata | `listDatasets()` is used by the analytics dashboard and planner. |
+| `getDatasetRows(id)` | `SELECT data_json … ORDER BY row_index` | Hydrates rows for deterministic query execution. |
+| `deleteDataset(id)` | Delete rows then metadata | Called on document delete; rows also cascade. |
 | `close()` | `db.close()` | Called by `closeRuntime()` on SIGINT/SIGTERM. |
 
 ### 2.5 Document status lifecycle

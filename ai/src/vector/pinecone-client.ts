@@ -13,6 +13,12 @@ export type ChunkMetadata = Record<string, MetadataValue> & {
   checksum: string;
   embeddingModel: string;
   excerpt: string;
+  /** Source classification; absent on vectors written before source typing existed. */
+  sourceType?: string;
+  memoryId?: string;
+  sourceConversationId?: string;
+  profileVersion?: number;
+  memoryCategory?: string;
   /** Local-only full chunk text used for generation and grounding; not sent to Pinecone. */
   fullText?: string;
 };
@@ -29,14 +35,44 @@ export type RetrievedChunk = {
   metadata: ChunkMetadata;
 };
 
+/** Optional metadata filter for vector queries. */
+export type QueryFilter = {
+  documentId?: string;
+  sourceTypes?: string[];
+};
+
+export type IndexStats = {
+  totalRecordCount: number;
+  dimension: number;
+  namespaces: Record<string, { recordCount: number }>;
+};
+
 export type VectorStore = {
   ensureReady(): Promise<void>;
   upsert(records: VectorRecord[]): Promise<void>;
-  query(vector: number[], topK: number, documentId?: string): Promise<RetrievedChunk[]>;
+  /** The third argument may be a document id (legacy) or a metadata filter. */
+  query(vector: number[], topK: number, filter?: string | QueryFilter): Promise<RetrievedChunk[]>;
   existingIds(ids: string[]): Promise<Set<string>>;
   deleteDocument(documentId: string): Promise<void>;
   dimension(): Promise<number>;
+  stats(): Promise<IndexStats>;
 };
+
+function buildQueryFilter(filter?: string | QueryFilter): Record<string, unknown> | undefined {
+  if (!filter) return undefined;
+  if (typeof filter === 'string') {
+    return { documentId: { $eq: filter } };
+  }
+
+  const clauses: Array<Record<string, unknown>> = [];
+  if (filter.documentId) clauses.push({ documentId: { $eq: filter.documentId } });
+  if (filter.sourceTypes && filter.sourceTypes.length > 0) {
+    clauses.push({ sourceType: { $in: filter.sourceTypes } });
+  }
+  if (clauses.length === 0) return undefined;
+  if (clauses.length === 1) return clauses[0];
+  return { $and: clauses };
+}
 
 export function createPineconeStore(config: Config): VectorStore {
   if (!config.PINECONE_API_KEY) {
@@ -105,13 +141,14 @@ export function createPineconeStore(config: Config): VectorStore {
       const { index: vectorIndex } = await index();
       await vectorIndex.upsert({ records });
     },
-    async query(vector: number[], topK: number, documentId?: string): Promise<RetrievedChunk[]> {
+    async query(vector: number[], topK: number, filter?: string | QueryFilter): Promise<RetrievedChunk[]> {
       const { index: vectorIndex } = await index();
+      const queryFilter = buildQueryFilter(filter);
       const result = await vectorIndex.query({
         vector,
         topK,
         includeMetadata: true,
-        ...(documentId ? { filter: { documentId: { $eq: documentId } } } : {})
+        ...(queryFilter ? { filter: queryFilter } : {})
       });
 
       return (result.matches ?? [])
@@ -142,6 +179,21 @@ export function createPineconeStore(config: Config): VectorStore {
     },
     async dimension(): Promise<number> {
       return (await index()).dimension;
+    },
+    async stats(): Promise<IndexStats> {
+      const { index: vectorIndex, dimension } = await index();
+      const raw = await vectorIndex.describeIndexStats();
+      const namespaces = Object.fromEntries(
+        Object.entries(raw.namespaces ?? {}).map(([name, value]) => [
+          name || '__default__',
+          { recordCount: value?.recordCount ?? 0 }
+        ])
+      );
+      return {
+        totalRecordCount: raw.totalRecordCount ?? 0,
+        dimension,
+        namespaces
+      };
     }
   };
 }

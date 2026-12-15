@@ -1,5 +1,5 @@
 import type { Config } from '../config.js';
-import { buildGenerationMessages, type SourceMap } from '../context/builder.js';
+import { buildGenerationMessages, sourceKind, type SourceMap } from '../context/builder.js';
 import { streamText, type GenerationOptions } from '../llm/ollama-client.js';
 import type { RetrievedChunk } from '../vector/pinecone-client.js';
 import type { EmitEvent, SourceReference } from '../types.js';
@@ -13,7 +13,8 @@ export function toSourceReferences(labelled: RetrievedChunk[], sources: SourceMa
       pageNumber: chunk.metadata.pageNumber === -1 ? null : chunk.metadata.pageNumber,
       chunkId: chunk.metadata.chunkId,
       excerpt: chunk.metadata.excerpt,
-      score: chunk.score
+      score: chunk.score,
+      sourceType: sourceKind(chunk)
     }));
 }
 

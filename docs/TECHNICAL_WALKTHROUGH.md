@@ -61,7 +61,7 @@ External dependencies: **Ollama** at `http://127.0.0.1:11434` (chat model `qwen3
 
 Both services use Zod schemas in `config.ts` (`ai/src/config.ts`, `backend/src/config.ts`). `loadLocalEnv()` calls `process.loadEnvFile('.env')`, ignoring `ENOENT`. Paths (`DOCUMENTS_DIR`, `STORAGE_DB_PATH`) are resolved against a `projectRoot` derived from the module URL, i.e. the workspace root, so config works regardless of the caller's cwd.
 
-Notable AI defaults: `CHUNK_SIZE=1000`, `CHUNK_OVERLAP=150` (refined to be less than chunk size), `RETRIEVAL_TOP_K=8`, `SIMILARITY_THRESHOLD=0.65`, `EMBEDDING_BATCH_SIZE=32`, `SUMMARIZATION_BATCH_CHARS=12000`, `OLLAMA_REQUEST_TIMEOUT_MS=120000`. Backend: `AI_REQUEST_TIMEOUT_MS=120000`, `FRONTEND_ORIGIN=http://127.0.0.1:5500`.
+Notable AI defaults: `CHUNK_SIZE=1000`, `CHUNK_OVERLAP=150` (refined to be less than chunk size), `RETRIEVAL_TOP_K=8`, `SIMILARITY_THRESHOLD=0.5`, `EMBEDDING_BATCH_SIZE=32`, `SUMMARIZATION_BATCH_CHARS=12000`, `OLLAMA_REQUEST_TIMEOUT_MS=120000`. Backend: `AI_REQUEST_TIMEOUT_MS=120000`, `FRONTEND_ORIGIN=http://127.0.0.1:5500`.
 
 **Why:** central schema validation fails fast on bad config, keeps secrets out of source, and resolves storage paths deterministically.
 **Limitations/alternatives:** values are process-wide and read at startup; a config change requires restart. A secret manager or typed config loaded per-request would be more flexible but is unnecessary for a local app. `VECTOR_METRIC` is parsed but the Pinecone client hard-codes `cosine` when creating an index (see §9), so changing it would not change index creation.

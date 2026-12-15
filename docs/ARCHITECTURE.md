@@ -43,10 +43,17 @@ All three services bind to `127.0.0.1`. Internal `/ai/*` routes require `Authori
 - `config.ts` — Zod-validated environment configuration.
 - `middleware/` — request IDs, JSON logging, CORS, error handling.
 - `clients/ai-engine.ts` — bearer-token client for JSON and NDJSON upstream calls.
-- `routes/chat.ts` — chat validation, NDJSON proxy, conversation persistence, stop/abort handling.
-- `routes/documents.ts` — document list/detail/sync/delete proxy.
+- `routes/chat.ts` — chat validation, NDJSON proxy, conversation persistence, stop/abort handling, asynchronous memory trigger after a completed answer.
+- `clients/memory.ts` — fire-and-forget memory analysis guarded by `MEMORY_EXTRACTION_ENABLED`.
+- `routes/documents.ts` — document list/detail/upload/sync/delete proxy.
+- `routes/business.ts` — business profile proxy.
+- `routes/memory.ts` — memory list/get/patch/delete/analyze proxy.
+- `routes/strategies.ts` — strategy list/generate/get/delete proxy.
+- `routes/dashboard.ts` — AI knowledge summary merged with conversation counts.
+- `routes/analytics.ts` — categorised analytics proxy (Pinecone stats + indexed records).
+- `routes/insights.ts` — deterministic business analytics proxy (`GET /api/insights`, `POST /api/insights/query`); the AI Engine validates every column, aggregation and row limit.
 - `routes/conversations.ts` — conversation CRUD and message history.
-- `storage/conversations.ts` — SQLite conversation sessions and messages (including source references).
+- `storage/conversations.ts` — SQLite conversation sessions and messages (including source references), plus aggregate stats.
 
 ### AI Engine
 
@@ -54,12 +61,20 @@ All three services bind to `127.0.0.1`. Internal `/ai/*` routes require `Authori
 - `config.ts` — Zod-validated environment configuration and retrieval/summarization defaults.
 - `types.ts` — intent registry, `ChatResult`, and the NDJSON event union.
 - `middleware/` — request IDs, JSON logging, constant-time internal bearer-token check, error handling.
-- `ingestion/` — discovery, SHA-256 checksums, and the sync/delete lifecycle.
-- `parsing/` — TXT, DOCX (`mammoth`), PDF (`pdfjs-dist`), and text cleaning.
+- `ingestion/` — discovery, SHA-256 checksums, upload/virtual-document ingestion, and the sync/delete lifecycle. Full file sync never deletes business profile or memory documents.
+- `parsing/` — TXT, DOCX (`mammoth`), PDF (`pdfjs-dist`), spreadsheet (XLSX/CSV), and text cleaning.
 - `chunking/recursive-splitter.ts` — recursive paragraph/sentence/word splitting with overlap.
+- `business/profile.ts` — profile merge/completeness and virtual-document indexing under `business-profile`.
+- `memory/extractor.ts` + `memory/service.ts` — evidence-constrained extraction, dedupe/contradiction handling, lifecycle statuses, active-only indexing.
+- `strategy/generator.ts` — five-category evidence retrieval, sufficiency, structured validation, numeric-claim validation.
+- `analytics/folders.ts` — groups uploaded files into stable file-type folders and computes per-file chunk/size/share analytics for the dashboard.
+- `analytics/engine.ts` — deterministic KPI summary, validated aggregate execution, monthly trends, verified insights and suggested focus over persisted dataset rows.
+- `analytics/planner.ts` — analytics-question detection, heuristic multi-part planning, monthly trend plans, and a validated LLM query fallback.
+- `analytics/response.ts` + `analytics/digest.ts` — computed-results evidence for cited chat answers and a verified digest for strategy evidence.
+- `routes/business.ts`, `routes/memory.ts`, `routes/strategies.ts`, `routes/dashboard.ts`, `routes/analytics.ts`, `routes/insights.ts` — internal APIs for the new features.
 - `embeddings/ollama-embedder.ts` — `POST /api/embed`, 768-dimensional vectors.
 - `vector/pinecone-client.ts` — index readiness, upsert, query with metadata filters, `fetch`, and delete-by-filter.
-- `retrieval/retriever.ts` — query embedding, filtered query, deduplication, stale-ID filtering, full-text hydration.
+- `retrieval/retriever.ts` — query embedding, filtered query, deduplication, stale-ID filtering, full-text hydration, business-aware file/virtual knowledge ranking.
 - `evidence/sufficiency.ts` — pre-generation gate (score, count, term coverage).
 - `understanding/context.ts` + `entities/extractor.ts` — message normalization, recent-history selection, document-name and ordinal-reference resolution.
 - `intent/registry.ts` + `intent/classifier.ts` — strict schema-validated classification with deterministic fallback.
@@ -71,7 +86,7 @@ All three services bind to `127.0.0.1`. Internal `/ai/*` routes require `Authori
 - `response/grounding.ts` — post-generation schema-validated entailment check against full local chunk text.
 - `summarization/map-reduce.ts` — ordered batch summaries, consolidation, validation.
 - `analysis/multi-document.ts` — per-document retrieval and conflict-aware comparison.
-- `storage/database.ts` — SQLite document/chunk lifecycle records.
+- `storage/database.ts` — SQLite document/chunk lifecycle records plus settings, business profile, memories, strategies, memory extraction runs, and structured datasets (metadata + typed rows).
 
 ## 5. Chat lifecycle
 
@@ -79,7 +94,7 @@ All three services bind to `127.0.0.1`. Internal `/ai/*` routes require `Authori
 2. Backend validates, creates a request ID, loads stored conversation history, and opens an NDJSON stream to `POST /ai/chat` with the internal bearer token.
 3. AI Engine normalizes the message, selects recent history, extracts entities (document names, ordinal references), and classifies intent.
 4. The orchestrator, not the LLM, executes the selected pipeline:
-   - `QUESTION_ANSWERING` / `DOCUMENT_RETRIEVAL` → embed query → Pinecone query → dedupe/filter → evidence gate → context assembly → generation → citation and grounding validation.
+   - `QUESTION_ANSWERING` / `DOCUMENT_RETRIEVAL` → if the message is an analytics question (business term + analytics cue) and a dataset exists, plan validated aggregate queries, execute them deterministically, and ground the explanation against the computed results only; otherwise embed query → business-aware Pinecone query (files keep topK, business knowledge capped at 3) → dedupe/filter → evidence gate → context assembly → generation → citation and grounding validation.
    - Follow-ups resolve the referenced list item deterministically from local chunk text and merge it into the evidence set before generation.
    - `DOCUMENT_SUMMARIZATION` → verify all chunks exist → batch map-reduce → grounding validation.
    - `MULTI_DOCUMENT_ANALYSIS` → per-document retrieval → conflict-aware generation → grounding validation.
@@ -92,7 +107,7 @@ All three services bind to `127.0.0.1`. Internal `/ai/*` routes require `Authori
 
 `POST /api/documents/sync` → backend → AI Engine `POST /ai/documents/sync`:
 
-1. Discover `.pdf`, `.docx`, `.txt`, `.xlsx` files under `documents/`.
+1. Discover `.pdf`, `.docx`, `.txt`, `.xlsx`, `.csv` files under `documents/`, plus files uploaded through the app. Duplicate uploads are rejected by checksum unless explicitly replaced.
 2. Derive a stable document ID from the relative path and compute a SHA-256 checksum.
 3. Skip unchanged `indexed` files; process new, modified, and failed files.
 4. Parse to pages, clean text, and chunk with configurable size/overlap.
@@ -107,8 +122,9 @@ Ingestion is explicit/idempotent and can also run automatically (startup sync + 
 
 | Data | System of record | Notes |
 | --- | --- | --- |
-| Document lifecycle, checksums, statuses, errors, chunk counts, full chunk text | SQLite (`storage/ingestion.sqlite`) | Transactional local metadata; full text used for generation/grounding |
-| Chunk vectors and retrieval metadata | Pinecone (`knowledge-ai`) | Short excerpts kept in metadata; single default namespace |
+| Document lifecycle, checksums, statuses, errors, chunk counts, full chunk text | SQLite (`storage/ingestion.sqlite`) | Transactional local metadata; full text used for generation/grounding. `source_type` separates files from virtual knowledge |
+| Business profile, memory lifecycle, strategies, extraction runs, settings | SQLite (`storage/ingestion.sqlite`) | Profile is also indexed as virtual document `business-profile`; only active memories are indexed |
+| Chunk vectors and retrieval metadata | Pinecone (`knowledge-ai`) | Short excerpts kept in metadata, including `sourceType`, `memoryId`, `profileVersion`; single default namespace |
 | Conversation sessions and messages | SQLite (`storage/conversations.sqlite`) | Backend-owned; frontend keeps only the active conversation ID in session storage |
 | Model names, thresholds, ports, endpoints | Environment variables per service | Never in frontend |
 
@@ -142,6 +158,6 @@ Both streaming routes listen on `res.on('close')` (not `req.on('close')`) so cli
 
 ## 10. Non-goals
 
-- End-user authentication, upload UI, dashboards, web browsing.
+- End-user authentication, multi-tenancy, web browsing.
 - Multiple embedding models/indexes, hybrid search, rerankers, knowledge graphs.
 - Deployment beyond local development.

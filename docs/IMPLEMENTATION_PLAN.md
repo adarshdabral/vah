@@ -107,6 +107,20 @@ Status legend: `DONE` = verified by a command, test, or live request in this wor
 - `.env.example` files corrected to the actual configuration keys.
 - Debug scripts removed; final typecheck/build/test and live smoke test completed.
 
+## Milestone 14 — E-commerce business assistant · DONE
+
+- CSV/XLSX spreadsheet ingestion, `source_type` migration, multi-file upload, checksum duplicate detection with explicit replace.
+- Business profile onboarding stored and indexed as the virtual document `business-profile`; profile and memories survive full file sync.
+- Conversation-derived memory extraction with user-message evidence validation, dedupe, contradiction/correction handling, active-only indexing, candidate/conflict review APIs and UI.
+- Business-aware retrieval: files keep topK, business knowledge is capped at 3, sources are labelled `Uploaded document` / `Business profile` / `Business memory`.
+- Five-category strategy generator with evidence traceability, numeric-claim validation, honest insufficient-evidence persistence and missing-information lists.
+- Admin dashboard aggregating persisted knowledge state and conversation counts; frontend workspaces for Chat, Dashboard, Business, Memories and Strategies.
+- Categorised analytics dashboard backed by live Pinecone `describeIndexStats()` counts plus indexed records: source type, file type, document status, memory category/status, strategy category, and top documents by chunk count.
+- Dashboard file folders grouping uploaded files by type (Spreadsheets, PDF, Word, Text, Other) with per-file chunk/size/share analytics; soft-deleted rows are excluded.
+- Deterministic e-commerce analytics: CSV/XLSX rows persisted in `datasets`/`dataset_rows`; validated aggregate queries, KPI summaries, category/product rankings, monthly trends, verified insights and suggested focus.
+- Analytics chat and strategy grounding: computed results are the only source for analytical answers, and a verified analytics digest is added to strategy evidence. Dashboard KPIs, charts, insights and suggestions refresh on load.
+- Final verification: **109 tests pass** (19 backend, 90 AI Engine); typecheck, build and frontend syntax checks are clean.
+
 ## Known limitations
 
 - The 4B grounding verifier can still produce false abstentions on unusual phrasing; abstention is the safe failure mode.

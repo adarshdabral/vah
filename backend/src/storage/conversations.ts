@@ -134,6 +134,17 @@ export class ConversationStore {
     return rows.map(toMessage);
   }
 
+  stats(): { conversations: number; messages: number; latestConversationAt: string | null } {
+    const sessions = this.db.prepare('SELECT COUNT(*) AS count FROM sessions').get() as { count: number };
+    const messages = this.db.prepare('SELECT COUNT(*) AS count FROM messages').get() as { count: number };
+    const latest = this.db.prepare('SELECT MAX(updated_at) AS latest FROM sessions').get() as { latest: string | null };
+    return {
+      conversations: sessions.count,
+      messages: messages.count,
+      latestConversationAt: latest.latest ?? null
+    };
+  }
+
   appendMessage(sessionId: string, role: 'user' | 'assistant', content: string, sources: unknown[] = []): ConversationMessage {
     const timestamp = new Date().toISOString();
     const message: ConversationMessage = {

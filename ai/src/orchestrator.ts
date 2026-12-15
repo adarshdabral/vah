@@ -1,4 +1,6 @@
 import { analyzeDocuments, capabilityResponse, clarificationForMultiDocument } from './analysis/multi-document.js';
+import { planAnalyticsQuestion } from './analytics/planner.js';
+import { generateAnalyticsAnswer } from './analytics/response.js';
 import type { Config } from './config.js';
 import { buildSources } from './context/builder.js';
 import type { Embedder } from './embeddings/ollama-embedder.js';
@@ -8,7 +10,7 @@ import { classifyIntent } from './intent/classifier.js';
 import { stripInvalidCitationMarkers } from './response/clean.js';
 import { generateAnswer, toSourceReferences } from './response/generator.js';
 import { validateGrounding } from './response/grounding.js';
-import { retrieve } from './retrieval/retriever.js';
+import { retrieveBusinessAware } from './retrieval/retriever.js';
 import { summarizeDocument } from './summarization/map-reduce.js';
 import type { DocumentStore } from './storage/database.js';
 import type { ChatResult, EmitEvent, HistoryMessage } from './types.js';
@@ -98,11 +100,21 @@ export function createOrchestrator(
       const settings = store.getSettings();
 
       const selectedHistory = selectHistory(history);
-      const documents = store.listDocuments();
-      const indexed = documents.filter((document) => document.status === 'indexed');
-      const entities = extractEntities(normalized, selectedHistory, documents);
-      const understanding = buildUnderstanding(normalized, selectedHistory, entities, indexed);
-      const classification = await classifyIntent(config, understanding, documents, fetchImpl);
+      // Uploaded files and virtual business knowledge share storage but have
+      // different capabilities: only real files may be summarised/compared.
+      const fileDocuments = store.listFileDocuments();
+      const indexedFiles = fileDocuments.filter((document) => document.status === 'indexed');
+      const businessIndexed = store.listDocuments()
+        .filter((document) => document.sourceType !== 'file' && document.status === 'indexed');
+      const knowledgeAvailable = indexedFiles.length > 0 || businessIndexed.length > 0;
+      const entities = extractEntities(normalized, selectedHistory, fileDocuments);
+      const understanding = buildUnderstanding(normalized, selectedHistory, entities, indexedFiles);
+      const classification = await classifyIntent(
+        config,
+        understanding,
+        [...fileDocuments, ...businessIndexed],
+        fetchImpl
+      );
 
       emit({ type: 'status', stage: 'intent', message: classification.intent });
 
@@ -133,19 +145,78 @@ export function createOrchestrator(
         return abstain('AMBIGUOUS', 'AMBIGUOUS', answer);
       }
 
-      if (indexed.length === 0) {
+      if (!knowledgeAvailable) {
         const result = abstain(
           classification.intent,
           'NO_DOCUMENTS',
-          'No documents have been indexed yet. Add documents and run ingestion first.'
+          'No documents or business knowledge have been indexed yet. Add documents and run ingestion first.'
         );
         emit({ type: 'token', content: result.answer });
         return result;
       }
 
+      // Analytical questions are answered from deterministic dataset rows, not
+      // from retrieved text chunks. Summarisation and multi-document analysis
+      // keep their dedicated paths.
+      if (classification.intent !== 'DOCUMENT_SUMMARIZATION' && classification.intent !== 'MULTI_DOCUMENT_ANALYSIS') {
+        const analyticsPlan = await planAnalyticsQuestion(normalized, store, config, fetchImpl);
+        if (analyticsPlan) {
+          emit({
+            type: 'status',
+            stage: 'analytics',
+            message: `Computed ${analyticsPlan.results.length} verified result set(s) via ${analyticsPlan.source} planner`
+          });
+          try {
+            const generated = await generateAnalyticsAnswer(
+              config,
+              normalized,
+              analyticsPlan,
+              emit,
+              signal,
+              fetchImpl,
+              { temperature: settings.temperature, topP: settings.topP, numPredict: settings.numPredict }
+            );
+            const cleanedAnswer = stripInvalidCitationMarkers(generated.answer);
+            if (/^\s*INSUFFICIENT EVIDENCE/i.test(cleanedAnswer)) {
+              return {
+                ...abstain('QUESTION_ANSWERING', 'INSUFFICIENT_EVIDENCE', cleanedAnswer),
+                sources: generated.sources
+              };
+            }
+            const grounding = await validateGrounding(config, cleanedAnswer, generated.sourceMap, fetchImpl);
+            emit({ type: 'sources', sources: generated.sources });
+            return {
+              answer: cleanedAnswer,
+              intent: 'QUESTION_ANSWERING',
+              abstained: !grounding.grounded,
+              ...(grounding.grounded ? {} : { reason: 'FAILED_GROUNDING' as const }),
+              sources: generated.sources,
+              validation: {
+                evidenceSufficient: true,
+                grounded: grounding.grounded,
+                conflictDetected: false
+              }
+            };
+          } catch {
+            // If analytics answering fails, continue with the normal RAG path
+            // rather than returning a hard error.
+            emit({ type: 'status', stage: 'analytics', message: 'Analytics explanation failed; falling back to document retrieval' });
+          }
+        }
+      }
+
       if (classification.intent === 'DOCUMENT_SUMMARIZATION') {
+        if (indexedFiles.length === 0) {
+          const result = abstain(
+            classification.intent,
+            'NO_DOCUMENTS',
+            'No uploaded documents have been indexed yet. Document summarisation only applies to uploaded files.'
+          );
+          emit({ type: 'token', content: result.answer });
+          return result;
+        }
         const documentId = entities.documentIds[0]
-          ?? (indexed.length === 1 ? indexed[0].id : null);
+          ?? (indexedFiles.length === 1 ? indexedFiles[0].id : null);
         if (!documentId) {
           const answer = 'Which document should I summarize?';
           emit({ type: 'token', content: answer });
@@ -178,8 +249,8 @@ export function createOrchestrator(
         : normalized;
       const scopedDocIds = entities.documentIds.length > 0
         ? entities.documentIds
-        : (indexed.length === 1 ? [indexed[0].id] : []);
-      let { aboveThreshold } = await retrieve(
+        : (indexedFiles.length === 1 ? [indexedFiles[0].id] : []);
+      let { aboveThreshold } = await retrieveBusinessAware(
         config,
         embedder,
         vectorStore,
@@ -191,7 +262,7 @@ export function createOrchestrator(
       );
       // Safe fallback: if a doc-scope guess missed but evidence exists globally, try unscoped.
       if (aboveThreshold.length === 0 && scopedDocIds.length > 0 && entities.documentIds.length > 0) {
-        ({ aboveThreshold } = await retrieve(
+        ({ aboveThreshold } = await retrieveBusinessAware(
           config,
           embedder,
           vectorStore,
@@ -203,7 +274,7 @@ export function createOrchestrator(
         ));
       }
       const referenceChunk = entities.referenceText
-        ? findReferenceChunk(store, documents, entities.referenceText)
+        ? findReferenceChunk(store, fileDocuments, entities.referenceText)
         : null;
       const evidenceCandidates = referenceChunk && !aboveThreshold.some((candidate) => candidate.id === referenceChunk.id)
         ? [referenceChunk, ...aboveThreshold]

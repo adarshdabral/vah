@@ -51,4 +51,53 @@ describe('AI Engine document management API', () => {
     const response = await request(app).delete('/ai/documents/missing').set('Authorization', auth(config));
     expect(response.status).toBe(404);
   });
+
+  it('uploads multiple files sequentially and indexes each one', async () => {
+    const { app, config, runtime } = buildApp();
+    const first = await request(app)
+      .post('/ai/documents/upload')
+      .set('Authorization', auth(config))
+      .send({ fileName: 'policy.txt', contentBase64: Buffer.from('Return window is thirty days.').toString('base64') });
+    expect(first.status).toBe(201);
+    expect(first.body.data.document.status).toBe('indexed');
+
+    const second = await request(app)
+      .post('/ai/documents/upload')
+      .set('Authorization', auth(config))
+      .send({ fileName: 'shipping.csv', contentBase64: Buffer.from('Carrier,Days\nUPS,3\n').toString('base64') });
+    expect(second.status).toBe(201);
+    expect(second.body.data.document.status).toBe('indexed');
+
+    const indexed = runtime.store.listFileDocuments().filter((doc) => doc.status === 'indexed');
+    expect(indexed.map((doc) => doc.name).sort()).toEqual(['policy.txt', 'shipping.csv']);
+  });
+
+  it('detects duplicate content and supports explicit replacement', async () => {
+    const { app, config, runtime } = buildApp();
+    const content = Buffer.from('Warranty covers manufacturing defects for one year.').toString('base64');
+
+    const original = await request(app)
+      .post('/ai/documents/upload')
+      .set('Authorization', auth(config))
+      .send({ fileName: 'warranty.txt', contentBase64: content });
+    expect(original.status).toBe(201);
+
+    const duplicate = await request(app)
+      .post('/ai/documents/upload')
+      .set('Authorization', auth(config))
+      .send({ fileName: 'warranty-copy.txt', contentBase64: content });
+    expect(duplicate.status).toBe(409);
+    expect(duplicate.body.error.code).toBe('CONFLICT');
+    expect(duplicate.body.error.details.existingDocument.name).toBe('warranty.txt');
+
+    const replaced = await request(app)
+      .post('/ai/documents/upload')
+      .set('Authorization', auth(config))
+      .send({ fileName: 'warranty-copy.txt', contentBase64: content, replace: true });
+    expect(replaced.status).toBe(201);
+    expect(replaced.body.data.duplicateDetected).toBe(true);
+
+    const indexed = runtime.store.listFileDocuments().filter((doc) => doc.status === 'indexed');
+    expect(indexed.map((doc) => doc.name)).toEqual(['warranty-copy.txt']);
+  });
 });

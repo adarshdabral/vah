@@ -37,14 +37,88 @@
     settingNumPredict: document.getElementById('setting-numPredict'),
     settingRetrievalTopK: document.getElementById('setting-retrievalTopK'),
     settingSimilarityThreshold: document.getElementById('setting-similarityThreshold'),
-    settingStrictGrounding: document.getElementById('setting-strictGrounding')
+    settingStrictGrounding: document.getElementById('setting-strictGrounding'),
+    kbDrop: document.getElementById('kb-drop'),
+    composerWrap: document.getElementById('composer-wrap'),
+    navButtons: [...document.querySelectorAll('.nav-button')],
+    viewPanels: {
+      chat: document.getElementById('view-chat'),
+      dashboard: document.getElementById('view-dashboard'),
+      analytics: document.getElementById('view-analytics'),
+      business: document.getElementById('view-business'),
+      memories: document.getElementById('view-memories'),
+      strategies: document.getElementById('view-strategies')
+    },
+    dashboardRefresh: document.getElementById('dashboard-refresh'),
+    dashboardStatus: document.getElementById('dashboard-status'),
+    dashboardGrid: document.getElementById('dashboard-grid'),
+    kpiGrid: document.getElementById('kpi-grid'),
+    performanceEmpty: document.getElementById('performance-empty'),
+    performanceCharts: document.getElementById('performance-charts'),
+    categoryChart: document.getElementById('category-chart'),
+    productChart: document.getElementById('product-chart'),
+    trendChart: document.getElementById('trend-chart'),
+    insightGrid: document.getElementById('insight-grid'),
+    focusGrid: document.getElementById('focus-grid'),
+    folderGrid: document.getElementById('folder-grid'),
+    analyticsRefresh: document.getElementById('analytics-refresh'),
+    analyticsStatus: document.getElementById('analytics-status'),
+    analyticsGrid: document.getElementById('analytics-grid'),
+    businessSave: document.getElementById('business-save'),
+    businessDelete: document.getElementById('business-delete'),
+    businessStatus: document.getElementById('business-status'),
+    businessForm: document.getElementById('business-form'),
+    businessProgressBar: document.getElementById('business-progress-bar'),
+    businessProgressLabel: document.getElementById('business-progress-label'),
+    businessMissing: document.getElementById('business-missing'),
+    memoryRefresh: document.getElementById('memory-refresh'),
+    memoryStatusFilter: document.getElementById('memory-status-filter'),
+    memoryCategoryFilter: document.getElementById('memory-category-filter'),
+    memoryStatus: document.getElementById('memory-status'),
+    memoryList: document.getElementById('memory-list'),
+    strategyRefresh: document.getElementById('strategy-refresh'),
+    strategyCategory: document.getElementById('strategy-category'),
+    strategyFocus: document.getElementById('strategy-focus'),
+    strategyGenerate: document.getElementById('strategy-generate'),
+    strategyStatus: document.getElementById('strategy-status'),
+    strategyList: document.getElementById('strategy-list'),
+    profileInputs: {}
+  };
+
+  const PROFILE_FIELDS = [
+    ['businessName', 'Business name'],
+    ['overview', 'Business overview'],
+    ['category', 'Business category'],
+    ['productsServices', 'Products and services'],
+    ['targetAudience', 'Target audience'],
+    ['objectives', 'Business objectives'],
+    ['challenges', 'Current challenges'],
+    ['competitors', 'Competitors'],
+    ['pricingPositioning', 'Pricing and positioning'],
+    ['additionalInformation', 'Additional information']
+  ];
+
+  for (const [field] of PROFILE_FIELDS) {
+    const input = document.getElementById(`profile-${field}`);
+    if (input) elements.profileInputs[field] = input;
+  }
+
+  const STRATEGY_LABELS = {
+    sales_growth: 'Sales Growth',
+    product_strategy: 'Product Strategy',
+    customer_retention: 'Customer Retention',
+    inventory_optimization: 'Inventory Optimization',
+    marketing_strategy: 'Marketing Strategy'
   };
 
   const state = {
     conversationId: sessionStorage.getItem(STORAGE_KEY) || null,
     streaming: false,
     controller: null,
-    requestId: null
+    requestId: null,
+    view: 'chat',
+    memoryCategoriesLoaded: false,
+    strategyCategoriesLoaded: false
   };
 
   function setStatus(level, text) {
@@ -59,6 +133,62 @@
 
   function hideBanner() {
     elements.banner.hidden = true;
+  }
+
+  async function apiJson(path, options = {}) {
+    const response = await fetch(`${API_BASE}${path}`, {
+      ...options,
+      headers: { 'Content-Type': 'application/json', ...(options.headers || {}) }
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const error = new Error(payload?.error?.message || `Request failed (${response.status})`);
+      error.status = response.status;
+      error.payload = payload;
+      throw error;
+    }
+    return payload?.data ?? {};
+  }
+
+  function makeElement(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined && text !== null) node.textContent = String(text);
+    return node;
+  }
+
+  const VIEW_LOADERS = {
+    dashboard: () => loadDashboard(),
+    analytics: () => loadAnalytics(),
+    business: () => loadBusinessProfile(),
+    memories: () => loadMemories(),
+    strategies: () => loadStrategies()
+  };
+
+  function setView(view) {
+    if (!elements.viewPanels[view]) return;
+    state.view = view;
+    for (const button of elements.navButtons) {
+      button.classList.toggle('is-active', button.dataset.view === view);
+    }
+    for (const [name, panel] of Object.entries(elements.viewPanels)) {
+      if (panel) panel.hidden = name !== view;
+    }
+    if (elements.composerWrap) elements.composerWrap.hidden = view !== 'chat';
+    if (view === 'chat') {
+      elements.input.focus();
+    }
+    const loader = VIEW_LOADERS[view];
+    if (loader) loader().catch((error) => {
+      const status = {
+        dashboard: elements.dashboardStatus,
+        analytics: elements.analyticsStatus,
+        business: elements.businessStatus,
+        memories: elements.memoryStatus,
+        strategies: elements.strategyStatus
+      }[view];
+      setPanelStatus(status, error.message || 'Failed to load section', 'error');
+    });
   }
 
   function formatDate(value) {
@@ -267,7 +397,7 @@
     elements.settingTopP.value = settings.topP ?? 0.9;
     elements.settingNumPredict.value = settings.numPredict ?? 2048;
     elements.settingRetrievalTopK.value = settings.retrievalTopK ?? 8;
-    elements.settingSimilarityThreshold.value = settings.similarityThreshold ?? 0.65;
+    elements.settingSimilarityThreshold.value = settings.similarityThreshold ?? 0.5;
     elements.settingStrictGrounding.checked = settings.strictGrounding !== false;
     setPanelStatus(elements.settingsStatus, 'Settings loaded.');
   }
@@ -312,7 +442,7 @@
     elements.settingTopP.value = settings.topP ?? 0.9;
     elements.settingNumPredict.value = settings.numPredict ?? 2048;
     elements.settingRetrievalTopK.value = settings.retrievalTopK ?? 8;
-    elements.settingSimilarityThreshold.value = settings.similarityThreshold ?? 0.65;
+    elements.settingSimilarityThreshold.value = settings.similarityThreshold ?? 0.5;
     elements.settingStrictGrounding.checked = settings.strictGrounding !== false;
     setPanelStatus(elements.settingsStatus, 'Defaults restored.', 'success');
   }
@@ -368,8 +498,7 @@
     setPanelStatus(elements.kbStatus, `${docs.length} document(s).`);
   }
 
-  async function uploadDocument(file) {
-    setPanelStatus(elements.kbStatus, `Uploading ${file.name}...`);
+  async function uploadDocument(file, replace = false) {
     const contentBase64 = await new Promise((resolve, reject) => {
       const reader = new FileReader();
       reader.onload = () => {
@@ -381,16 +510,53 @@
       reader.readAsDataURL(file);
     });
 
-    const response = await fetch(`${API_BASE}/documents/upload`, {
+    return apiJson('/documents/upload', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ fileName: file.name, contentBase64 })
+      body: JSON.stringify({
+        fileName: file.name,
+        contentBase64,
+        ...(replace ? { replace: true } : {})
+      })
     });
-    const payload = await response.json();
-    if (!response.ok) throw new Error(payload.error?.message || 'Upload failed');
-    setPanelStatus(elements.kbStatus, `Uploaded ${file.name}. Indexing/sync complete.`, 'success');
-    await loadKnowledgeBase();
-    await refreshStatus();
+  }
+
+  async function uploadFiles(fileList) {
+    const files = [...(fileList || [])];
+    if (!files.length) return;
+
+    let uploaded = 0;
+    const issues = [];
+    for (const [index, file] of files.entries()) {
+      setPanelStatus(elements.kbStatus, `Uploading ${index + 1}/${files.length}: ${file.name}…`);
+      try {
+        try {
+          await uploadDocument(file, false);
+        } catch (error) {
+          if (error.status === 409) {
+            const existing = error.payload?.error?.details?.existingDocument;
+            const existingName = existing?.name || 'an existing document';
+            const replace = window.confirm(
+              `"${file.name}" has identical content to "${existingName}". Replace the existing copy?`
+            );
+            if (!replace) {
+              issues.push(`${file.name}: skipped duplicate`);
+              continue;
+            }
+            await uploadDocument(file, true);
+          } else {
+            throw error;
+          }
+        }
+        uploaded += 1;
+      } catch (error) {
+        issues.push(`${file.name}: ${error.message || 'upload failed'}`);
+      }
+    }
+
+    const message = `Uploaded ${uploaded} of ${files.length} file(s).${issues.length ? ` Issues: ${issues.join('; ')}` : ''}`;
+    setPanelStatus(elements.kbStatus, message, issues.length ? 'error' : 'success');
+    await loadKnowledgeBase().catch(() => {});
+    await refreshStatus().catch(() => {});
   }
 
   async function deleteDocument(id, name) {
@@ -441,6 +607,838 @@
     hideBanner();
     const indexed = (documents?.data?.documents ?? []).filter((document) => document.status === 'indexed').length;
     elements.documentCount.textContent = `${indexed} indexed document${indexed === 1 ? '' : 's'}`;
+  }
+
+  function stratLabel(category) {
+    return STRATEGY_LABELS[category] || String(category || '').replaceAll('_', ' ');
+  }
+
+  function statusPill(status) {
+    const kind = ['active'].includes(status)
+      ? 'pill--ok'
+      : ['conflict', 'failed'].includes(status)
+        ? 'pill--danger'
+        : ['candidate', 'insufficient'].includes(status)
+          ? 'pill--warn'
+          : 'pill--muted';
+    return makeElement('span', `pill ${kind}`, String(status || 'unknown').replaceAll('_', ' '));
+  }
+
+  function dashboardCard(title, badge) {
+    const card = makeElement('div', 'card');
+    const head = makeElement('div', 'card-head');
+    head.append(makeElement('h3', null, title));
+    if (badge) head.append(badge);
+    card.append(head);
+    return card;
+  }
+
+  function statRow(label, value) {
+    const row = makeElement('div', 'stat-row');
+    row.append(makeElement('span', 'stat-label', label), makeElement('strong', 'stat-value', value));
+    return row;
+  }
+
+  function cardButton(label, onClick, kind = 'button--ghost') {
+    const button = makeElement('button', `button ${kind}`, label);
+    button.type = 'button';
+    button.addEventListener('click', onClick);
+    return button;
+  }
+
+  async function loadDashboard() {
+    setPanelStatus(elements.dashboardStatus, 'Loading dashboard…');
+    const [dashboardResult, insightsResult] = await Promise.allSettled([
+      apiJson('/dashboard'),
+      apiJson('/insights')
+    ]);
+    if (dashboardResult.status === 'rejected') throw dashboardResult.reason;
+    const data = dashboardResult.value;
+    const analytics = insightsResult.status === 'fulfilled' ? insightsResult.value : null;
+    const knowledge = data.knowledge || {};
+    const profile = knowledge.profile || {};
+    const docs = knowledge.documents || {};
+    const memories = knowledge.memories || {};
+    const strategies = knowledge.strategies || {};
+    const conversations = data.conversations || {};
+
+    elements.dashboardGrid.replaceChildren();
+
+    const profileBadge = makeElement('span', `pill ${profile.configured ? 'pill--ok' : 'pill--warn'}`,
+      profile.configured ? `${profile.completeness}% complete` : 'Not set up');
+    const profileCard = dashboardCard('Business profile', profileBadge);
+    profileCard.append(
+      statRow('Sections completed', `${profile.completedSections ?? 0}/${profile.totalSections ?? 10}`),
+      statRow('Indexed as knowledge', profile.indexed ? 'Yes' : 'No')
+    );
+    if (!profile.configured) {
+      profileCard.append(makeElement('p', 'card-copy', 'Add business context so answers reflect your actual business.'));
+      profileCard.append(cardButton('Set up profile', () => setView('business'), 'button--primary'));
+    } else if (Array.isArray(profile.missingSections) && profile.missingSections.length) {
+      profileCard.append(makeElement('p', 'card-copy', `Missing: ${profile.missingSections.map((item) => item.label).join(', ')}`));
+      profileCard.append(cardButton('Update profile', () => setView('business')));
+    } else {
+      profileCard.append(makeElement('p', 'card-copy', 'Profile is complete.'));
+    }
+
+    const docBadge = makeElement('span', `pill ${(docs.failed ?? 0) > 0 ? 'pill--danger' : 'pill--ok'}`, `${docs.indexed ?? 0} indexed`);
+    const docCard = dashboardCard('Documents', docBadge);
+    docCard.append(
+      statRow('Total files', docs.total ?? 0),
+      statRow('Indexed', docs.indexed ?? 0),
+      statRow('Failed', docs.failed ?? 0),
+      statRow('Chunks', docs.chunks ?? 0)
+    );
+    if ((docs.total ?? 0) === 0) {
+      docCard.append(makeElement('p', 'card-copy', 'No files uploaded yet. CSV and XLSX files work well for business data.'));
+      docCard.append(cardButton('Add documents', openSettings, 'button--primary'));
+    }
+
+    const memBadge = makeElement('span', `pill ${(memories.needsReview ?? 0) > 0 ? 'pill--warn' : 'pill--ok'}`, `${memories.needsReview ?? 0} need review`);
+    const memCard = dashboardCard('Business memories', memBadge);
+    memCard.append(
+      statRow('Total', memories.total ?? 0),
+      statRow('Active', memories.active ?? 0),
+      statRow('Needs review', memories.needsReview ?? 0)
+    );
+    memCard.append(cardButton('Review memories', () => setView('memories')));
+
+    const stratBadge = makeElement('span', 'pill pill--ok', `${strategies.total ?? 0} generated`);
+    const stratCard = dashboardCard('Strategies', stratBadge);
+    stratCard.append(
+      statRow('Evidence sufficient', strategies.sufficient ?? 0),
+      statRow('Insufficient data', strategies.insufficient ?? 0)
+    );
+    const latest = Array.isArray(strategies.latestByCategory) ? strategies.latestByCategory : [];
+    for (const item of latest) {
+      if (!item) continue;
+      const row = makeElement('div', 'stat-row');
+      row.append(
+        makeElement('span', 'stat-label', stratLabel(item.category)),
+        makeElement('span', `pill ${item.evidenceStatus === 'sufficient' ? 'pill--ok' : 'pill--warn'}`, item.evidenceStatus)
+      );
+      stratCard.append(row);
+    }
+    stratCard.append(cardButton('Generate strategy', () => setView('strategies'), 'button--primary'));
+
+    const convCard = dashboardCard('Conversations');
+    convCard.append(
+      statRow('Conversations', conversations.conversations ?? 0),
+      statRow('Messages', conversations.messages ?? 0),
+      statRow('Last activity', conversations.latestConversationAt ? formatDate(conversations.latestConversationAt) : '—')
+    );
+
+    elements.dashboardGrid.append(profileCard, docCard, memCard, stratCard, convCard);
+    renderBusinessPerformance(analytics);
+    renderDashboardFolders(Array.isArray(knowledge.folders) ? knowledge.folders : []);
+    setPanelStatus(elements.dashboardStatus, `Updated ${new Date().toLocaleTimeString()}.`, 'success');
+  }
+
+  function renderBusinessPerformance(analytics) {
+    if (!elements.kpiGrid) return;
+    const summary = analytics?.summary || null;
+    const hasData = Boolean(summary);
+
+    elements.kpiGrid.replaceChildren();
+    if (elements.insightGrid) elements.insightGrid.replaceChildren();
+    if (elements.focusGrid) elements.focusGrid.replaceChildren();
+    if (elements.categoryChart) elements.categoryChart.replaceChildren();
+    if (elements.productChart) elements.productChart.replaceChildren();
+    if (elements.trendChart) elements.trendChart.replaceChildren();
+
+    if (elements.performanceEmpty) elements.performanceEmpty.hidden = hasData;
+    if (elements.performanceCharts) elements.performanceCharts.hidden = !hasData;
+
+    if (!hasData) {
+      if (elements.trendChart) elements.trendChart.append(makeElement('p', 'card-copy', 'No trend data yet.'));
+      if (elements.insightGrid) {
+        elements.insightGrid.append(makeElement('p', 'card-copy', 'Detected insights appear after structured data is ingested.'));
+      }
+      if (elements.focusGrid) {
+        elements.focusGrid.append(makeElement('p', 'card-copy', 'Suggested focus areas appear after structured data is ingested.'));
+      }
+      return;
+    }
+
+    const kpis = [
+      ['Revenue', formatMetric(summary.revenue)],
+      ['Profit', formatMetric(summary.profit)],
+      ['Orders', formatMetric(summary.orders)],
+      ['Average order value', formatMetric(summary.averageOrderValue)],
+      ['Profit margin', summary.marginPercent === null || summary.marginPercent === undefined ? '—' : `${formatMetric(summary.marginPercent)}%`],
+      ['Products', formatMetric(summary.products)],
+      ['Customers', formatMetric(summary.customers)],
+      ['Categories', formatMetric(summary.categories)]
+    ];
+    for (const [label, value] of kpis) {
+      elements.kpiGrid.append(kpiCard(label, value, summary.datasetName));
+    }
+
+    renderBreakdownChart(elements.categoryChart, analytics.topCategories, 'No category column detected in this dataset.');
+    renderBreakdownChart(elements.productChart, analytics.topProducts, 'No product column detected in this dataset.');
+    renderTrendChart(elements.trendChart, Array.isArray(analytics.trends) ? analytics.trends : []);
+    renderInsightCards(Array.isArray(analytics.insights) ? analytics.insights : []);
+    renderFocusCards(Array.isArray(analytics.suggestedFocus) ? analytics.suggestedFocus : []);
+  }
+
+  function formatMetric(value) {
+    if (value === null || value === undefined) return '—';
+    const number = Number(value);
+    if (!Number.isFinite(number)) return '—';
+    return number.toLocaleString(undefined, { maximumFractionDigits: 2 });
+  }
+
+  function kpiCard(label, value, hint) {
+    const card = makeElement('div', 'kpi-card');
+    card.append(
+      makeElement('span', 'kpi-label', label),
+      makeElement('strong', 'kpi-value', value)
+    );
+    if (hint) card.append(makeElement('span', 'kpi-hint', hint));
+    return card;
+  }
+
+  function renderBreakdownChart(container, result, emptyMessage) {
+    if (!container) return;
+    container.replaceChildren();
+    const rows = Array.isArray(result?.rows) ? result.rows : [];
+    if (!rows.length) {
+      container.append(makeElement('p', 'card-copy', emptyMessage));
+      return;
+    }
+    const groupKey = result.groupBy || result.columns?.[0];
+    const valueKey = ['revenue', 'profit', 'orders', 'quantity', 'rows', 'discount']
+      .find((key) => Array.isArray(result.columns) && result.columns.includes(key))
+      || result.columns?.[result.columns.length - 1];
+    if (!groupKey || !valueKey) {
+      container.append(makeElement('p', 'card-copy', emptyMessage));
+      return;
+    }
+    const max = Math.max(1, ...rows.map((row) => Number(row[valueKey]) || 0));
+    for (const row of rows) {
+      const meta = [];
+      if (valueKey !== 'profit' && row.profit !== undefined && row.profit !== null) {
+        meta.push(`Profit ${formatMetric(row.profit)}`);
+      }
+      if (valueKey !== 'orders' && row.orders !== undefined && row.orders !== null) {
+        meta.push(`Orders ${formatMetric(row.orders)}`);
+      }
+      container.append(chartRow(String(row[groupKey] ?? 'Unknown'), Number(row[valueKey]) || 0, max, meta.join(' · ')));
+    }
+  }
+
+  function renderTrendChart(container, trends) {
+    if (!container) return;
+    container.replaceChildren();
+    if (!trends.length) {
+      container.append(makeElement('p', 'card-copy', 'No date column detected, so monthly trends are unavailable.'));
+      return;
+    }
+    const max = Math.max(1, ...trends.map((point) => Number(point.revenue) || 0));
+    for (const point of trends) {
+      const value = Number(point.revenue) || 0;
+      const column = makeElement('div', 'trend-column');
+      column.title = `${point.period}: revenue ${formatMetric(point.revenue)}, profit ${formatMetric(point.profit)}, orders ${formatMetric(point.orders)}`;
+      const barWrap = makeElement('div', 'trend-bar-wrap');
+      const bar = makeElement('div', 'trend-bar');
+      bar.style.height = `${Math.max(2, Math.round((value / max) * 100))}%`;
+      barWrap.append(bar);
+      column.append(
+        makeElement('span', 'trend-value', formatMetric(point.revenue)),
+        barWrap,
+        makeElement('span', 'trend-label', point.period)
+      );
+      container.append(column);
+    }
+  }
+
+  function renderInsightCards(insights) {
+    if (!elements.insightGrid) return;
+    elements.insightGrid.replaceChildren();
+    if (!insights.length) {
+      elements.insightGrid.append(makeElement('p', 'card-copy', 'No verified insights were detected in the current dataset.'));
+      return;
+    }
+    for (const insight of insights) {
+      const card = makeElement('div', 'card insight-card');
+      const head = makeElement('div', 'card-head');
+      head.append(
+        makeElement('h3', null, insight.title),
+        makeElement('span', 'pill pill--ok', 'Verified')
+      );
+      card.append(head);
+      card.append(makeElement('p', 'card-copy', insight.detail));
+      card.append(makeElement(
+        'span',
+        `pill ${insight.severity === 'warning' ? 'pill--warn' : insight.severity === 'positive' ? 'pill--ok' : 'pill--muted'}`,
+        String(insight.kind || 'finding').replaceAll('_', ' ')
+      ));
+      if (insight.datasetName) card.append(makeElement('span', 'chart-meta', insight.datasetName));
+      elements.insightGrid.append(card);
+    }
+  }
+
+  function renderFocusCards(focusItems) {
+    if (!elements.focusGrid) return;
+    elements.focusGrid.replaceChildren();
+    if (!focusItems.length) {
+      elements.focusGrid.append(makeElement('p', 'card-copy', 'No suggestions yet.'));
+      return;
+    }
+    for (const item of focusItems) {
+      const card = makeElement('div', 'card focus-card');
+      const head = makeElement('div', 'card-head');
+      head.append(
+        makeElement('h3', null, item.title),
+        makeElement('span', 'pill pill--muted', 'Suggestion')
+      );
+      card.append(head);
+      card.append(makeElement('p', 'card-copy', item.detail));
+      if (Array.isArray(item.basedOn) && item.basedOn.length) {
+        card.append(makeElement('span', 'chart-meta', `Based on verified finding${item.basedOn.length === 1 ? '' : 's'}: ${item.basedOn.join(', ')}`));
+      }
+      elements.focusGrid.append(card);
+    }
+  }
+
+  function renderDashboardFolders(folders) {
+    if (!elements.folderGrid) return;
+    elements.folderGrid.replaceChildren();
+    if (!folders.length) {
+      elements.folderGrid.append(makeElement('p', 'card-copy', 'No uploaded files yet. Upload CSV, XLSX, PDF, DOCX or TXT files to create folders.'));
+      return;
+    }
+
+    for (const folder of folders) {
+      const card = dashboardCard(folder.name);
+      const head = card.querySelector('.card-head');
+      if (head) {
+        head.append(makeElement(
+          'span',
+          `pill ${folder.indexedCount === folder.fileCount ? 'pill--ok' : 'pill--warn'}`,
+          `${formatNumber(folder.fileCount)} files`
+        ));
+      }
+      if (folder.description) card.append(makeElement('p', 'card-copy', folder.description));
+      card.append(
+        statRow('Indexed', `${formatNumber(folder.indexedCount)} / ${formatNumber(folder.fileCount)}`),
+        statRow('Indexed chunks', formatNumber(folder.chunks)),
+        statRow('Total size', formatBytes(folder.bytes))
+      );
+
+      const files = Array.isArray(folder.files) ? folder.files : [];
+      const maxChunks = Math.max(1, ...files.map((file) => file.chunks || 0));
+      for (const file of files) {
+        const status = String(file.status || 'unknown');
+        card.append(chartRow(
+          file.name,
+          file.chunks || 0,
+          maxChunks,
+          `${String(file.fileType || '').toUpperCase()} · ${status} · ${formatBytes(file.bytes)} · ${Math.round((file.shareOfFolder || 0) * 100)}% of folder`
+        ));
+      }
+      elements.folderGrid.append(card);
+    }
+  }
+
+  function formatNumber(value) {
+    const number = Number(value);
+    return Number.isFinite(number) ? number.toLocaleString() : '0';
+  }
+
+  function formatBytes(value) {
+    const bytes = Number(value);
+    if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  }
+
+  function chartRow(label, value, max, meta) {
+    const row = makeElement('div', 'chart-row');
+    const top = makeElement('div', 'chart-row-top');
+    top.append(
+      makeElement('span', 'chart-label', label),
+      makeElement('strong', 'chart-value', formatNumber(value))
+    );
+    const track = makeElement('div', 'chart-track');
+    const fill = makeElement('div', 'chart-fill');
+    const width = max > 0 ? Math.max(2, Math.round((Number(value) / max) * 100)) : 0;
+    fill.style.width = `${Math.min(100, width)}%`;
+    track.append(fill);
+    row.append(top, track);
+    if (meta) row.append(makeElement('span', 'chart-meta', meta));
+    return row;
+  }
+
+  function analyticsCard(title, subtitle) {
+    const card = makeElement('section', 'card analytics-card');
+    card.append(makeElement('h3', null, title));
+    if (subtitle) card.append(makeElement('p', 'card-copy', subtitle));
+    return card;
+  }
+
+  async function loadAnalytics() {
+    setPanelStatus(elements.analyticsStatus, 'Loading analytics…');
+    const data = await apiJson('/analytics');
+    const totals = data.totals || {};
+    const pinecone = data.pinecone || {};
+    const categories = data.categories || {};
+
+    elements.analyticsGrid.replaceChildren();
+
+    const indexCard = analyticsCard('Pinecone index', 'Live record counts from the configured vector index.');
+    indexCard.append(
+      statRow('Index', pinecone.indexName || '—'),
+      statRow('Indexed vectors', formatNumber(pinecone.totalRecordCount)),
+      statRow('Dimensions', pinecone.dimension ?? '—'),
+      statRow('Indexed knowledge chunks', formatNumber(totals.indexedKnowledgeChunks))
+    );
+    const namespaces = Array.isArray(pinecone.namespaces) ? pinecone.namespaces : [];
+    if (namespaces.length) {
+      for (const namespace of namespaces) {
+        indexCard.append(statRow(`Namespace: ${namespace.name}`, formatNumber(namespace.recordCount)));
+      }
+    } else {
+      indexCard.append(makeElement('p', 'card-copy', 'The index is empty; no vectors have been written yet.'));
+    }
+
+    const coverageCard = analyticsCard('Knowledge coverage', 'What is indexed and available to the assistant.');
+    coverageCard.append(
+      statRow('Uploaded files', `${formatNumber(totals.indexedFiles)} / ${formatNumber(totals.uploadedFiles)} indexed`),
+      statRow('Business profile', totals.profileConfigured ? `${totals.profileCompleteness}% complete` : 'Not set up'),
+      statRow('Active memories', `${formatNumber(totals.activeMemories)} / ${formatNumber(totals.memories)}`),
+      statRow('Strategies generated', formatNumber(totals.strategies))
+    );
+    const reviewRow = makeElement('div', 'stat-row');
+    reviewRow.append(
+      makeElement('span', 'stat-label', 'Review queue'),
+      makeElement('span', 'pill pill--warn', `${formatNumber(
+        (categories.memoryStatus || []).find((item) => item.category === 'candidate')?.count
+        + (categories.memoryStatus || []).find((item) => item.category === 'conflict')?.count
+      )} memories`)
+    );
+    coverageCard.append(reviewRow);
+
+    const sourceTypes = Array.isArray(categories.sourceType) ? categories.sourceType : [];
+    const sourceMax = Math.max(1, ...sourceTypes.map((item) => item.chunks || 0));
+    const sourceCard = analyticsCard('Knowledge by source', 'Indexed chunks per knowledge category.');
+    for (const item of sourceTypes) {
+      sourceCard.append(chartRow(
+        item.category,
+        item.chunks || 0,
+        sourceMax,
+        `${formatNumber(item.indexed)} of ${formatNumber(item.documents)} documented sources indexed`
+      ));
+    }
+
+    const fileTypes = Array.isArray(categories.fileType) ? categories.fileType : [];
+    const fileMax = Math.max(1, ...fileTypes.map((item) => item.chunks || 0));
+    const fileTypeCard = analyticsCard('Uploaded files by type', 'Chunks indexed from each supported file format.');
+    for (const item of fileTypes) {
+      fileTypeCard.append(chartRow(
+        item.category,
+        item.chunks || 0,
+        fileMax,
+        `${formatNumber(item.documents)} files · ${formatNumber(item.indexed)} indexed`
+      ));
+    }
+
+    const documentStatus = Array.isArray(categories.documentStatus) ? categories.documentStatus : [];
+    const statusMax = Math.max(1, ...documentStatus.map((item) => item.count || 0));
+    const statusCard = analyticsCard('Document status', 'Uploaded file lifecycle.');
+    for (const item of documentStatus) {
+      statusCard.append(chartRow(item.category, item.count || 0, statusMax));
+    }
+
+    const memoryCategories = Array.isArray(categories.memoryCategory) ? categories.memoryCategory : [];
+    const memoryMax = Math.max(1, ...memoryCategories.map((item) => item.total || 0));
+    const memoryCategoryCard = analyticsCard('Memories by category', 'Approved and pending business memories.');
+    for (const item of memoryCategories) {
+      memoryCategoryCard.append(chartRow(
+        item.label || item.category,
+        item.total || 0,
+        memoryMax,
+        `${formatNumber(item.active)} active · ${formatNumber(item.pending)} pending review`
+      ));
+    }
+
+    const memoryStatuses = Array.isArray(categories.memoryStatus) ? categories.memoryStatus : [];
+    const memoryStatusMax = Math.max(1, ...memoryStatuses.map((item) => item.count || 0));
+    const memoryStatusCard = analyticsCard('Memory review state', 'Only active memories are retrievable.');
+    for (const item of memoryStatuses) {
+      memoryStatusCard.append(chartRow(
+        String(item.category).replaceAll('_', ' '),
+        item.count || 0,
+        memoryStatusMax
+      ));
+    }
+
+    const strategyCategories = Array.isArray(categories.strategyCategory) ? categories.strategyCategory : [];
+    const strategyMax = Math.max(1, ...strategyCategories.map((item) => item.total || 0));
+    const strategyCard = analyticsCard('Strategies by category', 'Evidence-backed recommendations produced so far.');
+    for (const item of strategyCategories) {
+      strategyCard.append(chartRow(
+        item.label || item.category,
+        item.total || 0,
+        strategyMax,
+        `${formatNumber(item.sufficient)} sufficient · ${formatNumber(item.insufficient)} insufficient`
+      ));
+    }
+
+    const topDocuments = Array.isArray(data.topDocuments) ? data.topDocuments : [];
+    const topMax = Math.max(1, ...topDocuments.map((item) => item.chunkCount || 0));
+    const topCard = analyticsCard('Top indexed documents', 'Files contributing the most retrieval chunks.');
+    if (!topDocuments.length) {
+      topCard.append(makeElement('p', 'card-copy', 'No indexed files yet. Upload CSV or XLSX business data to populate this view.'));
+    } else {
+      for (const item of topDocuments) {
+        topCard.append(chartRow(
+          item.name,
+          item.chunkCount || 0,
+          topMax,
+          `${String(item.fileType || '').toUpperCase()} · updated ${formatDate(item.updatedAt) || '—'}`
+        ));
+      }
+    }
+
+    elements.analyticsGrid.append(
+      indexCard,
+      coverageCard,
+      sourceCard,
+      fileTypeCard,
+      statusCard,
+      memoryCategoryCard,
+      memoryStatusCard,
+      strategyCard,
+      topCard
+    );
+    setPanelStatus(elements.analyticsStatus,
+      `Categories updated ${new Date().toLocaleTimeString()} from Pinecone and indexed records.`, 'success');
+  }
+
+  function fillProfileForm(data) {
+    for (const [field] of PROFILE_FIELDS) {
+      const input = elements.profileInputs[field];
+      if (input) input.value = typeof data[field] === 'string' ? data[field] : '';
+    }
+  }
+
+  function collectProfileForm() {
+    const payload = {};
+    for (const [field] of PROFILE_FIELDS) {
+      payload[field] = elements.profileInputs[field]?.value ?? '';
+    }
+    return payload;
+  }
+
+  function renderProfileCompleteness(completeness) {
+    const percent = Math.max(0, Math.min(100, completeness?.percentage ?? 0));
+    elements.businessProgressBar.style.width = `${percent}%`;
+    elements.businessProgressLabel.textContent = `${percent}% complete`;
+    const missing = Array.isArray(completeness?.missingSections) ? completeness.missingSections : [];
+    elements.businessMissing.textContent = missing.length
+      ? `Missing: ${missing.map((item) => item.label).join(', ')}`
+      : 'All sections completed.';
+  }
+
+  async function loadBusinessProfile() {
+    setPanelStatus(elements.businessStatus, 'Loading profile…');
+    const data = await apiJson('/business/profile');
+    fillProfileForm(data.profile?.data || {});
+    renderProfileCompleteness(data.completeness);
+    setPanelStatus(
+      elements.businessStatus,
+      data.profile?.updatedAt ? `Last saved ${formatDate(data.profile.updatedAt)}.` : 'Profile not saved yet.'
+    );
+  }
+
+  async function saveBusinessProfile() {
+    setPanelStatus(elements.businessStatus, 'Saving profile…');
+    const data = await apiJson('/business/profile', {
+      method: 'PUT',
+      body: JSON.stringify(collectProfileForm())
+    });
+    fillProfileForm(data.profile?.data || {});
+    renderProfileCompleteness(data.completeness);
+    const indexing = data.indexing || {};
+    if (indexing.indexed) {
+      setPanelStatus(elements.businessStatus, 'Profile saved and indexed as business knowledge.', 'success');
+    } else {
+      setPanelStatus(
+        elements.businessStatus,
+        `Profile saved, but indexing failed: ${indexing.error || 'unknown error'}`,
+        'error'
+      );
+    }
+    refreshStatus().catch(() => {});
+  }
+
+  async function deleteBusinessProfile() {
+    if (!window.confirm('Delete the business profile and remove it from retrieval?')) return;
+    setPanelStatus(elements.businessStatus, 'Deleting profile…');
+    const data = await apiJson('/business/profile', { method: 'DELETE' });
+    fillProfileForm(data.profile?.data || {});
+    renderProfileCompleteness(data.completeness);
+    setPanelStatus(elements.businessStatus, 'Profile deleted.', 'success');
+    refreshStatus().catch(() => {});
+  }
+
+  function renderMemoryList(memories) {
+    elements.memoryList.replaceChildren();
+    if (!memories.length) {
+      elements.memoryList.append(makeElement('p', 'card-copy', 'No memories match this filter.'));
+      return;
+    }
+
+    for (const memory of memories) {
+      const card = makeElement('article', 'card memory-card');
+      const head = makeElement('div', 'card-head');
+      const titleWrap = makeElement('div');
+      titleWrap.append(
+        makeElement('h3', null, memory.categoryLabel || stratLabel(memory.category)),
+        makeElement('p', 'card-copy', memory.statement)
+      );
+      head.append(titleWrap, statusPill(memory.status));
+      card.append(head);
+
+      const meta = makeElement('div', 'card-meta');
+      meta.append(
+        makeElement('span', 'pill pill--muted', `confidence ${Math.round((memory.confidence ?? 0) * 100)}%`),
+        makeElement('span', 'card-copy', `Updated ${formatDate(memory.updatedAt)}`)
+      );
+      if (memory.sourceConversationId) {
+        meta.append(makeElement('span', 'card-copy', `Conversation ${memory.sourceConversationId.slice(0, 8)}`));
+      }
+      card.append(meta);
+
+      const quotes = Array.isArray(memory.evidence)
+        ? memory.evidence.filter((item) => item && (item.quote || item.conflictingMemoryId))
+        : [];
+      if (quotes.length) {
+        const quoteList = makeElement('ul', 'quote-list');
+        for (const item of quotes) {
+          quoteList.append(makeElement('li', null,
+            item.quote ? `“${item.quote}”` : `Conflicts with memory ${String(item.conflictingMemoryId).slice(0, 8)}`));
+        }
+        card.append(quoteList);
+      }
+
+      const actions = makeElement('div', 'card-actions');
+      if (memory.status !== 'active') {
+        actions.append(cardButton('Approve', () => memoryAction(memory, { status: 'active' }), 'button--primary'));
+      }
+      if (memory.status !== 'rejected') {
+        actions.append(cardButton('Reject', () => memoryAction(memory, { status: 'rejected' })));
+      }
+      actions.append(cardButton('Edit', () => editMemory(memory)));
+      actions.append(cardButton('Delete', () => deleteMemory(memory), 'button--danger'));
+      card.append(actions);
+
+      elements.memoryList.append(card);
+    }
+  }
+
+  async function loadMemories() {
+    const params = new URLSearchParams();
+    const status = elements.memoryStatusFilter.value;
+    if (status && status !== 'all') params.set('status', status);
+    const category = elements.memoryCategoryFilter.value;
+    if (category) params.set('category', category);
+
+    setPanelStatus(elements.memoryStatus, 'Loading memories…');
+    const data = await apiJson(`/memory${params.size ? `?${params.toString()}` : ''}`);
+
+    if (!state.memoryCategoriesLoaded && Array.isArray(data.categories)) {
+      for (const category of data.categories) {
+        const option = makeElement('option', null, category.label);
+        option.value = category.value;
+        elements.memoryCategoryFilter.append(option);
+      }
+      state.memoryCategoriesLoaded = true;
+    }
+
+    const memories = Array.isArray(data.memories) ? data.memories : [];
+    renderMemoryList(memories);
+    setPanelStatus(elements.memoryStatus, `${memories.length} memor${memories.length === 1 ? 'y' : 'ies'}.`);
+  }
+
+  async function memoryAction(memory, patch) {
+    setPanelStatus(elements.memoryStatus, 'Updating memory…');
+    await apiJson(`/memory/${encodeURIComponent(memory.id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(patch)
+    });
+    await loadMemories();
+  }
+
+  async function editMemory(memory) {
+    const next = window.prompt('Edit memory statement', memory.statement || '');
+    if (next === null) return;
+    const statement = next.trim();
+    if (!statement || statement === memory.statement) return;
+    await memoryAction(memory, { statement });
+  }
+
+  async function deleteMemory(memory) {
+    if (!window.confirm('Delete this memory and remove it from retrieval?')) return;
+    setPanelStatus(elements.memoryStatus, 'Deleting memory…');
+    await apiJson(`/memory/${encodeURIComponent(memory.id)}`, { method: 'DELETE' });
+    await loadMemories();
+  }
+
+  function appendTextBlock(parent, title, value) {
+    if (value === undefined || value === null) return;
+    if (Array.isArray(value)) {
+      const items = value.filter((item) => item !== null && item !== undefined && String(item).trim());
+      if (!items.length) return;
+      parent.append(makeElement('h4', 'card-subtitle', title));
+      const list = makeElement('ul', 'card-list-items');
+      for (const item of items) {
+        list.append(makeElement('li', null, typeof item === 'string' ? item : JSON.stringify(item)));
+      }
+      parent.append(list);
+      return;
+    }
+    if (!String(value).trim()) return;
+    parent.append(makeElement('h4', 'card-subtitle', title), makeElement('p', 'card-copy', value));
+  }
+
+  function renderStrategyCard(strategy) {
+    const card = makeElement('article', 'card strategy-card');
+    const head = makeElement('div', 'card-head');
+    const titleWrap = makeElement('div');
+    titleWrap.append(
+      makeElement('h3', null, strategy.title),
+      makeElement('p', 'card-copy', `${stratLabel(strategy.category)} · priority ${strategy.priority || '—'} · ${formatDate(strategy.createdAt)}`)
+    );
+    head.append(titleWrap, statusPill(strategy.evidenceStatus));
+    card.append(head);
+
+    if (strategy.evidenceStatus !== 'sufficient') {
+      card.append(makeElement('p', 'card-copy', strategy.reasoning || 'Not enough evidence to generate a reliable strategy.'));
+      appendTextBlock(card, 'Missing information', strategy.missingInformation);
+      const insufficientActions = makeElement('div', 'card-actions');
+      insufficientActions.append(cardButton('Delete', () => deleteStrategy(strategy), 'button--danger'));
+      card.append(insufficientActions);
+      return card;
+    }
+
+    appendTextBlock(card, 'Problem / opportunity', strategy.problemOpportunity);
+
+    const evidence = Array.isArray(strategy.evidence) ? strategy.evidence : [];
+    if (evidence.length) {
+      card.append(makeElement('h4', 'card-subtitle', 'Evidence'));
+      const list = makeElement('ul', 'card-list-items');
+      for (const item of evidence) {
+        const li = makeElement('li');
+        li.append(makeElement('span', 'pill pill--muted', item.sourceId || 'source'));
+        li.append(document.createTextNode(` ${item.claim || ''} `));
+        if (item.documentName) li.append(makeElement('em', 'card-copy', `(${item.documentName})`));
+        list.append(li);
+      }
+      card.append(list);
+    }
+
+    appendTextBlock(card, 'Reasoning', strategy.reasoning);
+
+    const actions = Array.isArray(strategy.actions) ? strategy.actions : [];
+    if (actions.length) {
+      card.append(makeElement('h4', 'card-subtitle', 'Recommended actions'));
+      const list = makeElement('ul', 'card-list-items');
+      for (const action of actions) {
+        if (typeof action === 'string') {
+          list.append(makeElement('li', null, action));
+        } else {
+          const li = makeElement('li');
+          li.append(makeElement('strong', null, action.title || 'Action'));
+          if (action.description) li.append(document.createTextNode(` — ${action.description}`));
+          if (action.priority) li.append(document.createTextNode(` [${action.priority}]`));
+          list.append(li);
+        }
+      }
+      card.append(list);
+    }
+
+    appendTextBlock(card, 'Expected outcome', strategy.expectedOutcome);
+    appendTextBlock(card, 'Success metrics', strategy.successMetrics);
+    appendTextBlock(card, 'Assumptions', strategy.assumptions);
+    appendTextBlock(card, 'Risks', strategy.risks);
+    appendTextBlock(card, 'Further information to strengthen this strategy', strategy.missingInformation);
+
+    const actionsRow = makeElement('div', 'card-actions');
+    actionsRow.append(cardButton('Delete', () => deleteStrategy(strategy), 'button--danger'));
+    card.append(actionsRow);
+
+    return card;
+  }
+
+  function renderStrategyList(strategies) {
+    elements.strategyList.replaceChildren();
+    if (!strategies.length) {
+      elements.strategyList.append(makeElement('p', 'card-copy', 'No strategies generated yet. Choose a category and generate one.'));
+      return;
+    }
+    for (const strategy of strategies) {
+      elements.strategyList.append(renderStrategyCard(strategy));
+    }
+  }
+
+  async function loadStrategies() {
+    setPanelStatus(elements.strategyStatus, 'Loading strategies…');
+    const data = await apiJson('/strategies');
+
+    if (!state.strategyCategoriesLoaded && Array.isArray(data.categories)) {
+      elements.strategyCategory.replaceChildren();
+      for (const category of data.categories) {
+        const option = makeElement('option', null, category.label);
+        option.value = category.value;
+        option.title = category.description || '';
+        elements.strategyCategory.append(option);
+      }
+      state.strategyCategoriesLoaded = true;
+    }
+
+    const strategies = Array.isArray(data.strategies) ? data.strategies : [];
+    renderStrategyList(strategies);
+    setPanelStatus(elements.strategyStatus, `${strategies.length} saved strateg${strategies.length === 1 ? 'y' : 'ies'}.`);
+  }
+
+  async function generateStrategy() {
+    const category = elements.strategyCategory.value;
+    if (!category) return;
+    const focus = elements.strategyFocus.value.trim();
+
+    elements.strategyGenerate.disabled = true;
+    setPanelStatus(elements.strategyStatus, 'Generating strategy… this can take up to a minute.');
+    try {
+      const data = await apiJson('/strategies/generate', {
+        method: 'POST',
+        body: JSON.stringify({ category, ...(focus ? { focus } : {}) })
+      });
+      const strategy = data.strategy || {};
+      elements.strategyFocus.value = '';
+      await loadStrategies();
+      if (strategy.evidenceStatus === 'sufficient') {
+        setPanelStatus(elements.strategyStatus, 'Strategy generated from grounded evidence.', 'success');
+      } else {
+        setPanelStatus(
+          elements.strategyStatus,
+          'Insufficient evidence. No recommendation was fabricated — see the missing information list.',
+          'error'
+        );
+      }
+      loadDashboard().catch(() => {});
+    } finally {
+      elements.strategyGenerate.disabled = false;
+    }
+  }
+
+  async function deleteStrategy(strategy) {
+    if (!window.confirm(`Delete strategy "${strategy.title}"?`)) return;
+    await apiJson(`/strategies/${encodeURIComponent(strategy.id)}`, { method: 'DELETE' });
+    await loadStrategies();
+    loadDashboard().catch(() => {});
   }
 
   function scrollToBottom() {
@@ -841,16 +1839,100 @@
     syncKnowledgeBase().catch((err) => setPanelStatus(elements.kbStatus, err.message || 'Sync failed', 'error'));
   });
   if (elements.kbUpload) elements.kbUpload.addEventListener('change', async (event) => {
-    const file = event.target.files && event.target.files[0];
-    if (!file) return;
+    const files = event.target.files ? [...event.target.files] : [];
+    if (!files.length) return;
     try {
-      await uploadDocument(file);
+      await uploadFiles(files);
     } catch (err) {
       setPanelStatus(elements.kbStatus, err.message || 'Upload failed', 'error');
     } finally {
       event.target.value = '';
     }
   });
+
+  if (elements.kbDrop) {
+    const setDropActive = (active) => elements.kbDrop.classList.toggle('dropzone--active', active);
+    for (const type of ['dragenter', 'dragover']) {
+      elements.kbDrop.addEventListener(type, (event) => {
+        event.preventDefault();
+        setDropActive(true);
+      });
+    }
+    for (const type of ['dragleave', 'dragend']) {
+      elements.kbDrop.addEventListener(type, () => setDropActive(false));
+    }
+    elements.kbDrop.addEventListener('drop', async (event) => {
+      event.preventDefault();
+      setDropActive(false);
+      const files = event.dataTransfer?.files ? [...event.dataTransfer.files] : [];
+      if (!files.length) return;
+      try {
+        await uploadFiles(files);
+      } catch (err) {
+        setPanelStatus(elements.kbStatus, err.message || 'Upload failed', 'error');
+      }
+    });
+  }
+
+  for (const button of elements.navButtons) {
+    button.addEventListener('click', () => setView(button.dataset.view));
+  }
+
+  if (elements.dashboardRefresh) {
+    elements.dashboardRefresh.addEventListener('click', () => {
+      loadDashboard().catch((err) => setPanelStatus(elements.dashboardStatus, err.message || 'Failed to load dashboard', 'error'));
+    });
+  }
+
+  if (elements.analyticsRefresh) {
+    elements.analyticsRefresh.addEventListener('click', () => {
+      loadAnalytics().catch((err) => setPanelStatus(elements.analyticsStatus, err.message || 'Failed to load analytics', 'error'));
+    });
+  }
+
+  if (elements.businessSave) {
+    elements.businessSave.addEventListener('click', () => {
+      saveBusinessProfile().catch((err) => setPanelStatus(elements.businessStatus, err.message || 'Failed to save profile', 'error'));
+    });
+  }
+  if (elements.businessDelete) {
+    elements.businessDelete.addEventListener('click', () => {
+      deleteBusinessProfile().catch((err) => setPanelStatus(elements.businessStatus, err.message || 'Failed to delete profile', 'error'));
+    });
+  }
+  if (elements.businessForm) {
+    elements.businessForm.addEventListener('submit', (event) => event.preventDefault());
+  }
+
+  if (elements.memoryRefresh) {
+    elements.memoryRefresh.addEventListener('click', () => {
+      loadMemories().catch((err) => setPanelStatus(elements.memoryStatus, err.message || 'Failed to load memories', 'error'));
+    });
+  }
+  if (elements.memoryStatusFilter) {
+    elements.memoryStatusFilter.addEventListener('change', () => {
+      loadMemories().catch((err) => setPanelStatus(elements.memoryStatus, err.message || 'Failed to load memories', 'error'));
+    });
+  }
+  if (elements.memoryCategoryFilter) {
+    elements.memoryCategoryFilter.addEventListener('change', () => {
+      loadMemories().catch((err) => setPanelStatus(elements.memoryStatus, err.message || 'Failed to load memories', 'error'));
+    });
+  }
+
+  if (elements.strategyRefresh) {
+    elements.strategyRefresh.addEventListener('click', () => {
+      loadStrategies().catch((err) => setPanelStatus(elements.strategyStatus, err.message || 'Failed to load strategies', 'error'));
+    });
+  }
+  if (elements.strategyGenerate) {
+    elements.strategyGenerate.addEventListener('click', () => {
+      generateStrategy().catch((err) => {
+        setPanelStatus(elements.strategyStatus, err.message || 'Failed to generate strategy', 'error');
+        elements.strategyGenerate.disabled = false;
+      });
+    });
+  }
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape' && elements.settingsModal && !elements.settingsModal.hidden) closeSettings();
     if (event.key === 'Escape') closeHistoryMenus();

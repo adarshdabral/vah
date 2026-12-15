@@ -25,7 +25,7 @@ export async function analyzeDocuments(
 ): Promise<ChatResult> {
   const targets = documentIds.length >= 2
     ? documentIds
-    : store.listDocuments().filter((document) => document.status === 'indexed').slice(0, 3).map((document) => document.id);
+    : store.listFileDocuments().filter((document) => document.status === 'indexed').slice(0, 3).map((document) => document.id);
 
   if (targets.length < 2) {
     return {

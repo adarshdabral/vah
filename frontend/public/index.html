@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Knowledgebase AI</title>
+    <title>Knowledgebase AI — E-commerce Business Assistant</title>
     <link rel="stylesheet" href="/styles.css" />
   </head>
   <body>
@@ -30,7 +30,7 @@
             <span class="brand-mark" aria-hidden="true">K</span>
             <div>
               <h1>Knowledgebase AI</h1>
-              <p class="brand-subtitle">Answers grounded only in your indexed documents</p>
+              <p class="brand-subtitle">E-commerce business assistant grounded in your documents</p>
             </div>
           </div>
           <div class="topbar-actions">
@@ -42,19 +42,28 @@
           </div>
         </header>
 
+        <nav class="app-nav" aria-label="Workspace sections">
+          <button class="nav-button is-active" type="button" data-view="chat">Chat</button>
+          <button class="nav-button" type="button" data-view="dashboard">Dashboard</button>
+          <button class="nav-button" type="button" data-view="analytics">Analytics</button>
+          <button class="nav-button" type="button" data-view="business">Business</button>
+          <button class="nav-button" type="button" data-view="memories">Memories</button>
+          <button class="nav-button" type="button" data-view="strategies">Strategies</button>
+        </nav>
+
         <div id="banner" class="banner" hidden role="alert">
           <span id="banner-text"></span>
           <button id="banner-retry" class="button button--link" type="button">Retry</button>
         </div>
 
-        <main class="chat" aria-label="Chat">
+        <main id="view-chat" class="chat view" aria-label="Chat">
           <div id="messages" class="messages" role="log" aria-live="polite" aria-relevant="additions text">
             <section id="empty-state" class="empty-state">
               <div class="empty-icon" aria-hidden="true">✦</div>
-              <h2>Ask your knowledgebase</h2>
-              <p>I can only use information from the documents in <code>documents/</code>. If the answer is not there, I will say so.</p>
+              <h2>Ask your business assistant</h2>
+              <p>Answers use your uploaded documents plus your business profile and approved memories. If the evidence is not there, I will say so.</p>
               <div class="suggestions">
-                <button class="suggestion" type="button" data-suggestion="What are the eligibility requirements?">What are the eligibility requirements?</button>
+                <button class="suggestion" type="button" data-suggestion="What are our best-selling products?">What are our best-selling products?</button>
                 <button class="suggestion" type="button" data-suggestion="Summarize the whole document">Summarize the whole document</button>
                 <button class="suggestion" type="button" data-suggestion="Compare the documents and identify conflicts">Compare the documents and identify conflicts</button>
               </div>
@@ -62,7 +71,159 @@
           </div>
         </main>
 
-        <footer class="composer-wrap">
+        <section id="view-dashboard" class="view workspace" hidden aria-label="Dashboard">
+          <div class="workspace-head">
+            <div>
+              <h2>Dashboard</h2>
+              <p class="section-copy">Live counts from indexed files, business profile, memories and generated strategies.</p>
+            </div>
+            <button id="dashboard-refresh" class="button button--ghost" type="button">Refresh</button>
+          </div>
+          <div id="dashboard-status" class="settings-status" aria-live="polite"></div>
+          <div id="dashboard-grid" class="dashboard-grid"></div>
+
+          <div class="section-head performance-heading">
+            <div>
+              <h3>Business performance</h3>
+              <p class="section-copy">Verified metrics computed deterministically from uploaded CSV/XLSX data. The assistant never estimates these numbers.</p>
+            </div>
+          </div>
+          <div id="kpi-grid" class="kpi-grid"></div>
+          <div id="performance-empty" class="card performance-empty" hidden>
+            <p class="card-copy">No structured dataset yet. Upload a CSV or XLSX file with business rows to unlock revenue, profit, category and product analytics.</p>
+          </div>
+          <div id="performance-charts" class="performance-charts">
+            <div class="card chart-card">
+              <h3>Revenue by category</h3>
+              <div id="category-chart" class="chart-list"></div>
+            </div>
+            <div class="card chart-card">
+              <h3>Revenue by product</h3>
+              <div id="product-chart" class="chart-list"></div>
+            </div>
+          </div>
+          <div class="card chart-card trend-card">
+            <h3>Monthly revenue trend</h3>
+            <div id="trend-chart" class="trend-chart"></div>
+          </div>
+
+          <div class="section-head insight-heading">
+            <div>
+              <h3>Detected insights</h3>
+              <p class="section-copy">Verified findings computed from your data. Recommendations are labelled as suggestions, never as facts.</p>
+            </div>
+          </div>
+          <div id="insight-grid" class="insight-grid"></div>
+
+          <div class="section-head focus-heading">
+            <div>
+              <h3>Suggested focus</h3>
+              <p class="section-copy">AI-generated suggestions grounded in the verified findings above.</p>
+            </div>
+          </div>
+          <div id="focus-grid" class="focus-grid"></div>
+
+          <div class="section-head folder-heading">
+            <div>
+              <h3>File folders</h3>
+              <p class="section-copy">Uploaded files grouped by type, with per-file index analytics inside each folder.</p>
+            </div>
+          </div>
+          <div id="folder-grid" class="folder-grid"></div>
+        </section>
+
+        <section id="view-analytics" class="view workspace" hidden aria-label="Analytics">
+          <div class="workspace-head">
+            <div>
+              <h2>Analytics</h2>
+              <p class="section-copy">Categorised view of the knowledge in the Pinecone index and the records that produced it.</p>
+            </div>
+            <button id="analytics-refresh" class="button button--ghost" type="button">Refresh</button>
+          </div>
+          <div id="analytics-status" class="settings-status" aria-live="polite"></div>
+          <div id="analytics-grid" class="dashboard-grid analytics-grid"></div>
+        </section>
+
+        <section id="view-business" class="view workspace" hidden aria-label="Business profile">
+          <div class="workspace-head">
+            <div>
+              <h2>Business profile</h2>
+              <p class="section-copy">This context is stored as a virtual knowledge document. It is never deleted by a file sync.</p>
+            </div>
+            <div class="section-actions">
+              <button id="business-delete" class="button button--danger" type="button">Delete profile</button>
+              <button id="business-save" class="button button--primary" type="button">Save profile</button>
+            </div>
+          </div>
+          <div id="business-status" class="settings-status" aria-live="polite"></div>
+          <div class="progress-row">
+            <div class="progress-track"><div id="business-progress-bar" class="progress-bar"></div></div>
+            <span id="business-progress-label" class="progress-label">0% complete</span>
+          </div>
+          <p id="business-missing" class="section-copy"></p>
+          <form id="business-form" class="business-form" autocomplete="off">
+            <label class="field"><span>Business name</span><input id="profile-businessName" type="text" maxlength="500" /></label>
+            <label class="field field--wide"><span>Business overview</span><textarea id="profile-overview" rows="3" maxlength="50000"></textarea></label>
+            <label class="field"><span>Business category</span><input id="profile-category" type="text" maxlength="500" /></label>
+            <label class="field"><span>Products and services</span><textarea id="profile-productsServices" rows="2" maxlength="50000"></textarea></label>
+            <label class="field"><span>Target audience</span><textarea id="profile-targetAudience" rows="2" maxlength="50000"></textarea></label>
+            <label class="field"><span>Business objectives</span><textarea id="profile-objectives" rows="2" maxlength="50000"></textarea></label>
+            <label class="field"><span>Current challenges</span><textarea id="profile-challenges" rows="2" maxlength="50000"></textarea></label>
+            <label class="field"><span>Competitors</span><textarea id="profile-competitors" rows="2" maxlength="50000"></textarea></label>
+            <label class="field"><span>Pricing and positioning</span><textarea id="profile-pricingPositioning" rows="2" maxlength="50000"></textarea></label>
+            <label class="field field--wide"><span>Additional information</span><textarea id="profile-additionalInformation" rows="2" maxlength="50000"></textarea></label>
+          </form>
+        </section>
+
+        <section id="view-memories" class="view workspace" hidden aria-label="Business memories">
+          <div class="workspace-head">
+            <div>
+              <h2>Business memories</h2>
+              <p class="section-copy">Only approved, validated memories are indexed and used in answers. Review candidates and conflicts here.</p>
+            </div>
+            <button id="memory-refresh" class="button button--ghost" type="button">Refresh</button>
+          </div>
+          <div class="filter-row">
+            <label class="field field--inline"><span>Status</span>
+              <select id="memory-status-filter">
+                <option value="all">All</option>
+                <option value="candidate">Candidate</option>
+                <option value="active">Active</option>
+                <option value="conflict">Conflict</option>
+                <option value="rejected">Rejected</option>
+                <option value="superseded">Superseded</option>
+              </select>
+            </label>
+            <label class="field field--inline"><span>Category</span>
+              <select id="memory-category-filter"><option value="">All categories</option></select>
+            </label>
+          </div>
+          <div id="memory-status" class="settings-status" aria-live="polite"></div>
+          <div id="memory-list" class="card-list"></div>
+        </section>
+
+        <section id="view-strategies" class="view workspace" hidden aria-label="Strategies">
+          <div class="workspace-head">
+            <div>
+              <h2>Strategies</h2>
+              <p class="section-copy">Evidence-traceable recommendations across five categories. Insufficient data is reported honestly rather than fabricated.</p>
+            </div>
+            <button id="strategy-refresh" class="button button--ghost" type="button">Refresh</button>
+          </div>
+          <div class="strategy-controls">
+            <label class="field field--inline"><span>Category</span>
+              <select id="strategy-category"></select>
+            </label>
+            <label class="field field--grow"><span>Focus (optional)</span>
+              <input id="strategy-focus" type="text" maxlength="2000" placeholder="e.g. improve repeat purchases for returning customers" />
+            </label>
+            <button id="strategy-generate" class="button button--primary" type="button">Generate strategy</button>
+          </div>
+          <div id="strategy-status" class="settings-status" aria-live="polite"></div>
+          <div id="strategy-list" class="card-list"></div>
+        </section>
+
+        <footer id="composer-wrap" class="composer-wrap">
           <form id="composer" class="composer" autocomplete="off">
             <label class="sr-only" for="message-input">Message</label>
             <textarea
@@ -70,7 +231,7 @@
               class="composer-input"
               rows="1"
               maxlength="8000"
-              placeholder="Ask a question about your documents…"
+              placeholder="Ask a question about your business…"
               aria-label="Message"
             ></textarea>
             <button id="send-button" class="button button--primary" type="submit">
@@ -78,7 +239,7 @@
             </button>
             <button id="stop-button" class="button button--danger" type="button" hidden>Stop</button>
           </form>
-          <p class="composer-hint">Enter to send · Shift+Enter for a new line · <span class="grounded-badge">Knowledgebase-only</span></p>
+          <p class="composer-hint">Enter to send · Shift+Enter for a new line · <span class="grounded-badge">Grounded in your knowledge</span></p>
         </footer>
       </div>
     </div>
@@ -98,14 +259,15 @@
           <div class="section-head">
             <div>
               <h3>Knowledge base</h3>
-              <p class="section-copy">Upload supported files (.pdf, .md, .txt, .docx, .xlsx) or remove indexed documents.</p>
+              <p class="section-copy">Upload PDF, DOCX, TXT, XLSX or CSV files (up to 25MB each). Duplicate content is detected before indexing.</p>
             </div>
             <div class="section-actions">
-              <label class="button button--primary upload-label" for="kb-upload">Add document</label>
-              <input id="kb-upload" type="file" accept=".pdf,.md,.txt,.docx,.xlsx" hidden />
+              <label class="button button--primary upload-label" for="kb-upload">Add documents</label>
+              <input id="kb-upload" type="file" accept=".pdf,.txt,.docx,.xlsx,.csv" multiple hidden />
               <button id="kb-sync" class="button button--ghost" type="button">Sync</button>
             </div>
           </div>
+          <div id="kb-drop" class="dropzone">Drag &amp; drop files here, or use “Add documents”.</div>
           <div id="kb-status" class="settings-status" aria-live="polite"></div>
           <div id="kb-list" class="kb-list"></div>
         </div>
@@ -113,7 +275,7 @@
         <div class="settings-section">
           <div class="section-head">
             <div>
-              <h3>Model & retrieval</h3>
+              <h3>Model &amp; retrieval</h3>
               <p class="section-copy">Lower temperature is more deterministic. Evidence/grounding checks remain enforced.</p>
             </div>
             <div class="section-actions">

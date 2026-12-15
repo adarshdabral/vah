@@ -1,3 +1,4 @@
+import { parseCsv } from './csv.js';
 import { parseDocx } from './docx.js';
 import { parsePdf } from './pdf.js';
 import { parseTxt } from './txt.js';
@@ -8,7 +9,8 @@ const parsers: Record<string, (filePath: string) => Promise<ParsedPage[]>> = {
   '.pdf': parsePdf,
   '.docx': parseDocx,
   '.txt': parseTxt,
-  '.xlsx': parseXlsx
+  '.xlsx': parseXlsx,
+  '.csv': parseCsv
 };
 
 export const supportedExtensions = Object.keys(parsers);

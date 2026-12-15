@@ -21,9 +21,10 @@ describe('text extraction and cleaning', () => {
   });
 
   it('advertises only the supported extensions', () => {
-    expect(supportedExtensions).toEqual(['.pdf', '.docx', '.txt', '.xlsx']);
+    expect(supportedExtensions).toEqual(['.pdf', '.docx', '.txt', '.xlsx', '.csv']);
     expect(isSupportedFile('MANUAL.TXT')).toBe(true);
     expect(isSupportedFile('report.XLSX')).toBe(true);
+    expect(isSupportedFile('orders.CSV')).toBe(true);
     expect(isSupportedFile('notes.md')).toBe(false);
   });
 
@@ -58,6 +59,25 @@ describe('text extraction and cleaning', () => {
     expect(pages[0].text).toContain('Summary');
     expect(pages[0].text).toContain('Total data rows: 1');
     expect(pages.some((page) => page.text.includes('Adarsh') && page.text.includes('Engineer'))).toBe(true);
+  });
+
+  it('parses CSV into the same summary and row-batch shape as XLSX', async () => {
+    tempDir = await mkdtemp(join(tmpdir(), 'ka-parse-'));
+    const path = join(tempDir, 'orders.csv');
+    await writeFile(
+      path,
+      'Product,Revenue,Category\nWidget,100,Hardware\nGadget,50,Software\n',
+      'utf8'
+    );
+
+    const pages = await parseDocument(path, '.csv');
+    expect(pages.length).toBeGreaterThanOrEqual(2);
+    expect(pages[0].text).toContain('Summary');
+    expect(pages[0].text).toContain('Total data rows: 2');
+    expect(pages[0].text).toContain('Columns: Product, Revenue, Category');
+    expect(pages[0].text).toContain('Revenue total: 150');
+    expect(pages[0].text).toContain('Category breakdown');
+    expect(pages.some((page) => page.text.includes('Product: Widget') && page.text.includes('Revenue: 100'))).toBe(true);
   });
 
   it('rejects unsupported file types', async () => {

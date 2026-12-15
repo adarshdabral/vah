@@ -44,7 +44,7 @@ const envSchema = z.object({
   CHUNK_SIZE: z.coerce.number().int().positive().default(1000),
   CHUNK_OVERLAP: z.coerce.number().int().nonnegative().default(150),
   RETRIEVAL_TOP_K: z.coerce.number().int().positive().default(8),
-  SIMILARITY_THRESHOLD: z.coerce.number().min(0).max(1).default(0.65),
+  SIMILARITY_THRESHOLD: z.coerce.number().min(0).max(1).default(0.5),
   EMBEDDING_BATCH_SIZE: z.coerce.number().int().positive().default(32),
   SUMMARIZATION_BATCH_CHARS: z.coerce.number().int().positive().default(12000)
 }).refine((config) => config.CHUNK_OVERLAP < config.CHUNK_SIZE, {

@@ -62,6 +62,84 @@ describe('backend chat streaming proxy', () => {
     store.close();
   });
 
+  it('triggers asynchronous memory analysis after a completed answer', async () => {
+    const config = makeConfig({ MEMORY_EXTRACTION_ENABLED: true });
+    const store = makeStore();
+    const app = createApp({ config, store, checkAiEngine: async () => true });
+    const calls: Array<{ url: string; body: Record<string, unknown> }> = [];
+
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit) => {
+      if (String(url).endsWith('/ai/memory/analyze')) {
+        calls.push({ url: String(url), body: JSON.parse(String(init.body)) as Record<string, unknown> });
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ data: { run: { id: 'run-1' }, created: [] } })
+        } as Response;
+      }
+
+      return {
+        ok: true,
+        body: ndjsonStream([
+          JSON.stringify({
+            type: 'complete',
+            data: {
+              answer: 'Returning customers drive most revenue.',
+              intent: 'QUESTION_ANSWERING',
+              abstained: false,
+              sources: [{ documentName: 'sales.csv', sourceType: 'file' }],
+              validation: { evidenceSufficient: true, grounded: true, conflictDetected: false }
+            }
+          })
+        ])
+      } as Response;
+    }));
+
+    const response = await request(app)
+      .post('/api/chat')
+      .send({ message: 'Which customers drive revenue?', conversationId: 'conv-memory' });
+    expect(response.status).toBe(200);
+
+    await vi.waitFor(() => expect(calls).toHaveLength(1));
+    const persisted = store.getMessages('conv-memory');
+    const assistantMessage = persisted.find((message) => message.role === 'assistant');
+    expect(assistantMessage).toBeDefined();
+
+    const call = calls[0];
+    expect(call.url).toMatch(/\/ai\/memory\/analyze$/);
+    expect(call.body).toMatchObject({
+      conversationId: 'conv-memory',
+      assistantMessageId: assistantMessage?.id
+    });
+    expect(call.body.messages).toEqual(persisted.map((message) => ({
+      id: message.id,
+      role: message.role,
+      content: message.content
+    })));
+
+    store.close();
+  });
+
+  it('does not trigger memory analysis when disabled', async () => {
+    const { app, store } = build();
+    const urls: string[] = [];
+
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      urls.push(String(url));
+      return {
+        ok: true,
+        body: ndjsonStream([
+          JSON.stringify({ type: 'complete', data: { answer: 'Answer.', sources: [] } })
+        ])
+      } as Response;
+    }));
+
+    await request(app).post('/api/chat').send({ message: 'hello there', conversationId: 'conv-off' });
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    expect(urls.some((url) => url.endsWith('/ai/memory/analyze'))).toBe(false);
+    store.close();
+  });
+
   it('uses stored history when the client does not send history', async () => {
     const { app, store } = build();
     store.ensureSession('conv-2');
